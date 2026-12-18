@@ -1,0 +1,98 @@
+/** สร้างรายงานผลทดสอบหน้าจอเป็น Markdown จากผลของทุกขนาดจอ */
+
+const PASS = '✓ ผ่าน';
+const FAIL = '✗ ไม่ผ่าน';
+
+function tableRow(cells) {
+  return `| ${cells.map((cell) => String(cell).replaceAll('|', '\\|')).join(' | ')} |`;
+}
+
+function table(header, rows) {
+  return [tableRow(header), tableRow(header.map(() => '---')), ...rows.map(tableRow)].join('\n');
+}
+
+function summaryRows(runs) {
+  return runs.map((run) => {
+    const passed = run.checks.filter((item) => item.ok).length;
+    const violations = run.axeAudits.reduce((total, audit) => total + audit.violations.length, 0);
+    const widestOverflow = Math.max(0, ...run.layoutAudits.map((audit) => audit.overflowPx));
+    return [
+      run.viewport.label,
+      `${passed}/${run.checks.length}`,
+      run.layoutAudits.length,
+      `${widestOverflow}px`,
+      violations,
+      run.screenshots.length,
+    ];
+  });
+}
+
+function checkRows(runs) {
+  return runs[0].checks.map((first, index) => [
+    index + 1,
+    first.name,
+    ...runs.map((run) => {
+      const result = run.checks[index];
+      return result.ok ? PASS : `${FAIL}: ${result.detail}`;
+    }),
+  ]);
+}
+
+function axeDetails(runs) {
+  const lines = [];
+  for (const run of runs) {
+    for (const audit of run.axeAudits) {
+      for (const violation of audit.violations) {
+        lines.push(`- **${run.viewport.label} · ${audit.label}** — \`${violation.id}\` (${violation.impact}) ${violation.help} ×${violation.count}`);
+        for (const example of violation.examples) lines.push(`  - \`${example.target}\`: ${example.detail}`);
+      }
+    }
+  }
+  return lines;
+}
+
+function screenshotRows(runs) {
+  const names = runs[0].screenshots.map((shot) => shot.name);
+  return names.map((name) => [
+    name,
+    ...runs.map((run) => {
+      const shot = run.screenshots.find((candidate) => candidate.name === name);
+      return shot ? `[${shot.file}](screenshots/${shot.file})` : '—';
+    }),
+  ]);
+}
+
+export function buildReport({ runs, browserVersion, scenario, generatedAt }) {
+  const viewportLabels = runs.map((run) => run.viewport.label);
+  const violationLines = axeDetails(runs);
+
+  return [
+    '# ผลทดสอบหน้าจอบนเบราว์เซอร์จริง',
+    '',
+    'ไฟล์นี้สร้างโดย `npm run test:ui` (scripts/ui-smoke.mjs) อย่าแก้ด้วยมือ รันใหม่แล้วไฟล์และภาพจะถูกเขียนทับ',
+    '',
+    `- รันเมื่อ: ${generatedAt}`,
+    `- เบราว์เซอร์: ${browserVersion} (headless)`,
+    `- ทดสอบกับไฟล์ที่ build แล้วใน \`dist/\` ซึ่งเป็นชุดเดียวกับที่เผยแพร่เป็น Claude Artifact`,
+    `- เวลาร้านจำลอง: ${scenario.demoNow.replace('T', ' ')} น. (วันเสาร์ ร้านเปิด) ข้อมูลเริ่มจากรายการตัวอย่างชุดใหม่ทุกรอบ`,
+    '',
+    '## สรุป',
+    '',
+    table(['ขนาดจอ', 'รายการตรวจที่ผ่าน', 'หน้าที่ตรวจโครง', 'ล้นจอมากสุด', 'ข้อบกพร่องจาก axe', 'ภาพหน้าจอ'], summaryRows(runs)),
+    '',
+    '## รายการตรวจ',
+    '',
+    'เดินตามเส้นทางใช้งานจริงด้วยการคลิกและพิมพ์: ลูกค้าค้นหาและจองห้อง → พนักงานจัดการรายการ → ลูกค้าเห็นผล',
+    '',
+    table(['#', 'รายการตรวจ', ...viewportLabels], checkRows(runs)),
+    '',
+    '## ข้อบกพร่องด้านการเข้าถึงที่ axe-core พบ',
+    '',
+    violationLines.length > 0 ? violationLines.join('\n') : 'ไม่พบ (เกณฑ์ WCAG 2.0/2.1/2.2 ระดับ A และ AA ที่ axe-core ตรวจอัตโนมัติได้)',
+    '',
+    '## ภาพหน้าจอ',
+    '',
+    table(['หน้าจอ', ...viewportLabels], screenshotRows(runs)),
+    '',
+  ].join('\n');
+}

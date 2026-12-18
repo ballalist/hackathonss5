@@ -1,0 +1,1173 @@
+/* ---------- การ์ดและหัวข้อ ---------- */
+
+.card {
+  padding: var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+
+.card__title,
+.section-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+  font-family: var(--font-display);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.section-title__meta {
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--ink-soft);
+}
+
+.count-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #fff;
+  font: 600 0.8125rem/1 var(--font-display);
+}
+
+.cell-main {
+  display: block;
+  font-weight: 600;
+}
+
+.cell-sub {
+  display: block;
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+}
+
+.plain-list {
+  padding-left: 1.2em;
+  list-style: disc;
+}
+
+/* รายการที่แต่ละข้อเป็นปุ่มลิงก์ (สรุปข้อผิดพลาดของฟอร์ม)
+   วาดจุดนำหน้าเองและจัดกับเส้นฐานของบรรทัดแรก จุดจึงตรงบรรทัดแรกเสมอ
+   ไม่ว่าลิงก์จะยาวกี่บรรทัด หรือสูงขึ้นเป็นเป้าสัมผัส 44px บนจอสัมผัส */
+.plain-list--links {
+  padding-left: 0;
+  list-style: none;
+}
+
+.plain-list--links li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.plain-list--links li::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  transform: translateY(-0.2em);
+}
+
+/* ---------- ปุ่ม ---------- */
+
+.btn {
+  --btn-edge: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--tap);
+  padding: 8px 16px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  box-shadow: 0 var(--key-depth) 0 var(--btn-edge);
+  font-family: var(--font-body);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    transform 80ms ease,
+    box-shadow 80ms ease,
+    background-color 120ms ease;
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(var(--key-depth));
+  box-shadow: 0 0 0 var(--btn-edge);
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn--primary {
+  --btn-edge: var(--accent-deep);
+  background: var(--accent);
+  color: #fff;
+}
+
+.btn--primary:hover:not(:disabled) {
+  background: #2545c4;
+  color: #fff;
+}
+
+.btn--secondary {
+  --btn-edge: var(--line-strong);
+  background: var(--surface);
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+.btn--secondary:hover:not(:disabled) {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.btn--danger {
+  --btn-edge: var(--danger-deep);
+  background: var(--danger);
+  color: #fff;
+}
+
+.btn--danger:hover:not(:disabled) {
+  background: #a0221b;
+}
+
+.btn--ghost {
+  padding-inline: 8px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--accent-deep);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.btn--ghost:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+
+.btn--ghost:active:not(:disabled) {
+  transform: none;
+}
+
+.btn--sm {
+  min-height: 36px;
+  padding-block: 4px;
+  padding-inline: 12px;
+  font-size: 0.9375rem;
+}
+
+/* ปุ่มหลักของลูกค้า: กว้างเต็มแถวแบบปุ่ม spacebar */
+.btn--wide {
+  --key-depth: 5px;
+  width: 100%;
+  min-height: 56px;
+  border-radius: 12px;
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+  letter-spacing: 0.02em;
+}
+
+@media (pointer: coarse) {
+  .btn--sm {
+    min-height: var(--tap);
+  }
+}
+
+.spinner {
+  width: 18px;
+  height: 18px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--tap);
+  height: var(--tap);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.icon-button:hover {
+  background: var(--muted-soft);
+}
+
+.icon-button--bordered {
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+}
+
+.link-button {
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-deep);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* จอสัมผัส: ปุ่มลิงก์ได้เป้าสัมผัสสูงเท่าปุ่มอื่น (ต้องอยู่หลังกฎหลักด้านบนจึงจะมีผล) */
+@media (pointer: coarse) {
+  .link-button {
+    min-height: var(--tap);
+  }
+
+  /* ในรายการใช้ระยะบนล่างแทนความสูงขั้นต่ำ ระยะระหว่างข้อจึงเท่ากันทั้งข้อบรรทัดเดียวและข้อสองบรรทัด */
+  .plain-list--links .link-button {
+    min-height: 0;
+    padding-block: 10px;
+  }
+}
+
+/* ---------- ป้ายสถานะ ---------- */
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.badge--lg {
+  padding: 6px 14px;
+  font-size: 1rem;
+}
+
+.badge--pending {
+  background: var(--warn-soft);
+  border-color: var(--warn-line);
+  color: var(--warn);
+}
+
+.badge--confirmed {
+  background: var(--accent-soft);
+  border-color: #b7c6f7;
+  color: var(--accent-deep);
+}
+
+.badge--checked_in {
+  background: var(--ok-soft);
+  border-color: var(--ok-line);
+  color: var(--ok);
+}
+
+.badge--completed {
+  background: var(--info-soft);
+  border-color: var(--info-line);
+  color: var(--info);
+}
+
+.badge--cancelled {
+  background: var(--muted-soft);
+  border-color: var(--muted-line);
+  color: var(--muted);
+}
+
+.badge--no_show {
+  background: var(--danger-soft);
+  border-color: var(--danger-line);
+  color: var(--danger);
+}
+
+.flag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.flag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: 6px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.flag--danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.flag--warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.flag--info {
+  background: var(--info-soft);
+  color: var(--info);
+}
+
+.flag--ok {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.flag--muted {
+  background: var(--muted-soft);
+  color: var(--muted);
+}
+
+/* ---------- กล่องข้อความ ---------- */
+
+.alert {
+  --tone: var(--info);
+  display: flex;
+  gap: var(--space-3);
+  padding: 12px 16px;
+  border: 1px solid var(--tone);
+  border-left-width: 4px;
+  border-radius: var(--radius);
+  background: var(--info-soft);
+  color: var(--ink);
+}
+
+.alert > .icon {
+  margin-top: 2px;
+  color: var(--tone);
+}
+
+.alert__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.alert__title {
+  font-weight: 600;
+  color: var(--tone);
+}
+
+.alert__text {
+  margin-top: 2px;
+}
+
+.alert__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: 10px;
+}
+
+.alert--success {
+  --tone: var(--ok);
+  background: var(--ok-soft);
+}
+
+.alert--warning {
+  --tone: var(--warn);
+  background: var(--warn-soft);
+}
+
+.alert--error {
+  --tone: var(--danger);
+  background: var(--danger-soft);
+}
+
+.feedback-slot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.feedback-slot:empty {
+  display: none;
+}
+
+/* ---------- ฟอร์ม ---------- */
+
+.fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* legend ไม่ได้อยู่ในกล่อง flex ของ fieldset ระยะ gap จึงไม่มีผล ต้องเว้นด้วย margin เอง */
+.fieldset > legend {
+  margin-bottom: var(--space-2);
+}
+
+.fieldset > legend.card__title {
+  margin-bottom: var(--space-3);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.field__label {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.field__optional {
+  font-weight: 400;
+  color: var(--ink-soft);
+}
+
+.field__hint {
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+}
+
+/* ว่างอยู่ก็ยังต้องอยู่ในหน้า (ไม่ใช้ display: none) เพื่อให้ aria-live ประกาศข้อความแรกที่เพิ่มเข้ามา
+   จึงซ่อนด้วยการตัดขอบและถอดออกจากการจัดวางแทน */
+.field__errors:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.field__error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--danger);
+}
+
+.field__error .icon {
+  margin-top: 4px;
+}
+
+.input {
+  width: 100%;
+  min-height: var(--tap);
+  padding: 8px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  /* 16px ขึ้นไป เพื่อไม่ให้ iOS ซูมหน้าเมื่อแตะช่องกรอก */
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.input:hover {
+  border-color: var(--ink-soft);
+}
+
+.input:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 1px;
+  border-color: var(--accent);
+  border-radius: var(--radius-sm);
+}
+
+.input[aria-invalid='true'] {
+  border-color: var(--danger);
+  box-shadow: inset 0 0 0 1px var(--danger);
+}
+
+.input--compact {
+  width: auto;
+  min-height: 40px;
+  padding-block: 6px;
+}
+
+select.input {
+  appearance: none;
+  padding-right: 36px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%234b5768' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+}
+
+.textarea {
+  min-height: 72px;
+  resize: vertical;
+}
+
+.checkbox-row,
+.radio-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: var(--tap);
+  padding: 8px 0;
+  cursor: pointer;
+}
+
+.checkbox-row input,
+.radio-row input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 2px 0 0;
+  accent-color: var(--accent);
+}
+
+.checkbox-row__hint {
+  display: block;
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+}
+
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* ตัวเลือกแบบปุ่ม ข้างในเป็น radio จริงที่ซ่อนไว้ จึงใช้ลูกศรบนคีย์บอร์ดเลือกได้ */
+.choice-chip {
+  position: relative;
+  display: inline-flex;
+  cursor: pointer;
+}
+
+.choice-chip__face {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 64px;
+  min-height: var(--tap);
+  padding: 6px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 2px 0 var(--line-strong);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.choice-chip:hover .choice-chip__face {
+  border-color: var(--ink);
+}
+
+.choice-chip input:checked + .choice-chip__face {
+  border-color: var(--ink);
+  background: var(--ink);
+  box-shadow: 0 2px 0 #000;
+  color: #fff;
+}
+
+.choice-chip input:focus-visible + .choice-chip__face {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.choice-chip--sm .choice-chip__face {
+  min-width: 0;
+  min-height: 36px;
+  padding: 2px 12px;
+  font-size: 0.9375rem;
+}
+
+.choice-chip__count {
+  font-family: var(--font-display);
+  opacity: 0.8;
+}
+
+.chip-button {
+  min-height: 40px;
+  padding: 4px 12px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  box-shadow: 0 2px 0 var(--accent);
+  color: var(--accent-deep);
+  font-family: var(--font-display);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.chip-button:hover {
+  background: #d9e1fb;
+}
+
+.chip-button:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+@media (pointer: coarse) {
+  .choice-chip--sm .choice-chip__face,
+  .chip-button {
+    min-height: var(--tap);
+  }
+}
+
+.stepper {
+  display: flex;
+}
+
+.stepper__button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--tap);
+  min-height: var(--tap);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.stepper__button:first-child {
+  border-right: 0;
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+}
+
+.stepper__button:last-child {
+  border-left: 0;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+
+.stepper__button:hover:not(:disabled) {
+  background: var(--paper);
+}
+
+.stepper__button:disabled {
+  background: var(--paper);
+  color: var(--line-strong);
+  cursor: not-allowed;
+}
+
+.stepper__button:focus-visible,
+.stepper__input:focus-visible {
+  position: relative;
+  z-index: 1;
+}
+
+.stepper__input {
+  min-width: 0;
+  /* ช่องแคบบนจอ 320px: ลดขอบในให้ตัวเลขสองหลักไม่ถูกตัด */
+  padding-inline: 4px;
+  border-radius: 0;
+  font-family: var(--font-display);
+  font-weight: 600;
+  text-align: center;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.stepper__input::-webkit-outer-spin-button,
+.stepper__input::-webkit-inner-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+}
+
+/* ---------- หน้าต่างโต้ตอบ ---------- */
+
+.modal {
+  width: min(100% - 24px, 520px);
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  overflow: visible;
+}
+
+.modal--lg {
+  width: min(100% - 24px, 760px);
+}
+
+.modal::backdrop {
+  background: rgba(24, 33, 47, 0.55);
+}
+
+.modal__panel {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 24px);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-overlay);
+  overflow: hidden;
+}
+
+.modal__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 8px 8px 8px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.modal__title {
+  font-size: 1.125rem;
+}
+
+.modal__content {
+  padding: 16px 20px 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding-top: var(--space-1);
+}
+
+.dialog-actions__total {
+  margin-right: auto;
+}
+
+/* จอแคบ: ยอดรวมอยู่บรรทัดของตัวเอง ปุ่มปิดกับปุ่มหลักจึงอยู่แถวเดียวกันเสมอ */
+@media (max-width: 479px) {
+  .dialog-actions__total {
+    flex: 1 1 100%;
+  }
+}
+
+.booking-summary {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+
+.booking-summary__text {
+  min-width: 0;
+}
+
+.booking-summary__title {
+  font-weight: 600;
+}
+
+.booking-summary__meta {
+  font-size: 0.9375rem;
+  color: var(--ink-soft);
+}
+
+/* ---------- แจ้งผลสั้น ๆ ---------- */
+
+.toast-viewport {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  left: 12px;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: min(100%, 440px);
+  padding: 12px 8px 12px 16px;
+  border-radius: var(--radius);
+  background: var(--ink);
+  box-shadow: 0 8px 24px rgba(24, 33, 47, 0.3);
+  color: #fff;
+  pointer-events: auto;
+  animation: toast-in 200ms ease-out;
+}
+
+.toast > .icon {
+  margin-top: 3px;
+}
+
+.toast--success > .icon {
+  color: #7be0a6;
+}
+
+.toast--error {
+  background: var(--danger-deep);
+}
+
+.toast__message {
+  flex: 1;
+  min-width: 0;
+}
+
+.toast__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--tap);
+  height: var(--tap);
+  margin: -6px -8px -6px 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.toast__close:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.toast__close:focus-visible {
+  outline-color: #fff;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* ---------- สถานะกำลังโหลดและสถานะว่าง ---------- */
+
+.skeleton {
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--muted-soft) 25%, #f6f7fa 50%, var(--muted-soft) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.2s linear infinite;
+}
+
+.skeleton--title {
+  width: 45%;
+  height: 28px;
+}
+
+.skeleton--line {
+  width: 80%;
+  height: 14px;
+  margin-top: 12px;
+}
+
+.skeleton--short {
+  width: 40%;
+}
+
+.skeleton--bar {
+  height: 28px;
+  margin-top: 14px;
+}
+
+.skeleton-card {
+  margin-bottom: var(--space-3);
+  box-shadow: none;
+}
+
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 32px 16px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  text-align: center;
+}
+
+.empty-state__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--muted-soft);
+  color: var(--ink-soft);
+}
+
+.empty-state__title {
+  font-family: var(--font-display);
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.empty-state__description {
+  max-width: 44ch;
+  color: var(--ink-soft);
+}
+
+.empty-state__actions {
+  margin-top: 10px;
+}
+
+/* ---------- ลำดับขั้น ---------- */
+
+.steps {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.steps__item {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 8px 10px;
+  border-bottom: 3px solid var(--line);
+  font-size: 0.9375rem;
+  color: var(--ink-soft);
+}
+
+.steps__number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: var(--surface);
+  font: 600 0.875rem/1 var(--font-display);
+}
+
+.steps__label {
+  min-width: 0;
+}
+
+.steps__item--current {
+  border-bottom-color: var(--accent);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.steps__item--current .steps__number {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.steps__item--done {
+  border-bottom-color: var(--ok);
+}
+
+.steps__item--done .steps__number {
+  border-color: var(--ok);
+  background: var(--ok);
+  color: #fff;
+}
+
+@media (max-width: 559px) {
+  .steps__item {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-1);
+    padding: 6px 4px;
+    font-size: 0.8125rem;
+    line-height: 1.4;
+  }
+}
+
+/* ---------- ปุ่มคีย์บอร์ด (ชื่อห้อง) ---------- */
+
+.keycap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 56px;
+  height: 44px;
+  padding: 0 10px 4px;
+  border-radius: 8px;
+  background: var(--ink);
+  box-shadow:
+    inset 0 -5px 0 rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  color: #fff;
+  font: 700 0.9375rem/1 var(--font-display);
+  letter-spacing: 0.03em;
+}
+
+.keycap--sm {
+  min-width: 46px;
+  height: 30px;
+  padding: 0 8px 3px;
+  border-radius: 6px;
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.4);
+  font-size: 0.8125rem;
+}
+
+/* ---------- แถบเวลาของห้อง ---------- */
+
+.timeline__track {
+  position: relative;
+  height: 22px;
+  border: 1px solid var(--ok-line);
+  border-radius: 6px;
+  background: var(--ok-soft);
+  overflow: hidden;
+}
+
+.timeline__busy,
+.timeline__buffer,
+.timeline__selected {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+
+.timeline__buffer,
+.legend__swatch--buffer {
+  background: repeating-linear-gradient(135deg, #aab3c2 0 3px, #e4e8ef 3px 6px);
+}
+
+.timeline__busy,
+.legend__swatch--busy {
+  background: var(--ink-soft);
+}
+
+.timeline__selected,
+.legend__swatch--selected {
+  border: 2px solid var(--accent-deep);
+  border-radius: 5px;
+  background: rgba(43, 79, 216, 0.3);
+}
+
+.timeline__selected--conflict {
+  border-color: var(--danger);
+  border-style: dashed;
+  background: rgba(179, 38, 30, 0.22);
+}
+
+.timeline__scale {
+  position: relative;
+  height: 18px;
+  margin-top: 2px;
+  font: 500 0.6875rem/18px var(--font-display);
+  color: var(--ink-soft);
+}
+
+.timeline__tick {
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+.timeline__tick:first-child {
+  transform: none;
+}
+
+.timeline__tick:last-child {
+  transform: translateX(-100%);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 0.8125rem;
+  color: var(--ink-soft);
+}
+
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend__swatch {
+  width: 18px;
+  height: 12px;
+  border-radius: 3px;
+}
+
+.tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tag {
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: var(--muted-soft);
+  font-size: 0.8125rem;
+  color: var(--ink-soft);
+}
+
+/* ---------- รายการรายละเอียด ---------- */
+
+.detail-list__row {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.detail-list__row dt {
+  font-size: 0.9375rem;
+  color: var(--ink-soft);
+}
+
+.detail-list--compact .detail-list__row {
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  padding: 6px 0;
+}
+
+.detail-list__room {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}

@@ -1,0 +1,672 @@
+/* หน้าพนักงาน */
+
+.staff-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.staff-head__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3);
+  width: 100%;
+}
+
+.staff-head__controls .field {
+  flex: 1 1 100%;
+}
+
+.staff-head__controls .btn {
+  width: 100%;
+}
+
+@media (min-width: 640px) {
+  .staff-head__controls {
+    width: auto;
+  }
+
+  /* กำหนดความกว้างตรง ๆ: ถ้าใช้ flex-basis กล่องนอกจะคำนวณความกว้างรวมจากเนื้อหา แล้วปุ่มตกบรรทัด */
+  .staff-head__controls .field {
+    flex: none;
+    width: 280px;
+  }
+
+  /* ให้ปุ่มอยู่ระดับเดียวกับช่องเลือก (สูงเท่าป้ายชื่อช่องและระยะห่าง) */
+  .staff-head__controls .btn {
+    width: auto;
+    margin-top: 30px;
+  }
+}
+
+/* ---------- คิวงาน ---------- */
+
+.queue__empty {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ink-soft);
+}
+
+.queue__empty .icon {
+  color: var(--ok);
+}
+
+.queue__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--line);
+}
+
+.queue__item:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.queue__item:last-child {
+  padding-bottom: 0;
+}
+
+.queue__reason {
+  justify-self: start;
+}
+
+.queue__info {
+  min-width: 0;
+}
+
+.row-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.row-actions__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.row-actions__hint {
+  max-width: 32ch;
+  font-size: 0.8125rem;
+  color: var(--ink-soft);
+}
+
+@media (min-width: 860px) {
+  .queue__item {
+    grid-template-columns: 7rem minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-4);
+  }
+}
+
+/* ---------- ห้องตอนนี้ ---------- */
+
+.rooms-now__list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.room-now {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-left-width: 5px;
+  box-shadow: none;
+}
+
+.room-now--free {
+  border-left-color: var(--ok);
+}
+
+.room-now--busy {
+  border-left-color: var(--ink-soft);
+}
+
+.room-now--closed {
+  border-left-color: var(--muted-line);
+}
+
+.room-now__text {
+  flex: 1;
+  min-width: 0;
+  /* ชื่อลูกค้ายาวตัดขึ้นบรรทัดใหม่ในการ์ด ไม่ดันออกนอกการ์ด */
+  overflow-wrap: anywhere;
+}
+
+.room-now__state {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+}
+
+.room-now--free .room-now__state {
+  color: var(--ok);
+}
+
+.room-now--closed .room-now__state {
+  color: var(--muted);
+}
+
+.room-now__link {
+  display: block;
+  font-size: 0.875rem;
+}
+
+@media (min-width: 860px) {
+  .rooms-now__list {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* ---------- มุมมองรายวัน ---------- */
+
+.day-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.day-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.day-nav__label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.day-nav__title {
+  font-size: 1.25rem;
+}
+
+.day-nav__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.day-nav__controls .btn--sm {
+  min-height: var(--tap);
+}
+
+.day-nav__controls .input--compact {
+  min-height: var(--tap);
+}
+
+/* ตารางห้อง × เวลา เลื่อนแนวนอนได้ในกรอบของตัวเอง หน้าไม่ล้น */
+.schedule {
+  --schedule-room-width: 84px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow-x: auto;
+}
+
+.schedule__inner {
+  min-width: 980px;
+}
+
+.schedule__row {
+  display: grid;
+  grid-template-columns: var(--schedule-room-width) minmax(0, 1fr);
+  border-top: 1px solid var(--line);
+}
+
+.schedule__row--head {
+  border-top: 0;
+  background: var(--paper);
+}
+
+.schedule__room {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  padding: 8px 10px;
+  border-right: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.schedule__row--head .schedule__room {
+  background: var(--paper);
+}
+
+.schedule__capacity {
+  font-size: 0.75rem;
+  color: var(--ink-soft);
+}
+
+.schedule__track {
+  position: relative;
+  height: 60px;
+  margin: 0 20px 0 16px;
+  border-right: 1px solid var(--line);
+  background-image: linear-gradient(to right, var(--line) 1px, transparent 1px);
+  background-size: calc(100% / var(--hour-count)) 100%;
+}
+
+.schedule__track--head {
+  height: 28px;
+  border-right: 0;
+  background-image: none;
+}
+
+.schedule__hour {
+  position: absolute;
+  top: 5px;
+  transform: translateX(-50%);
+  font: 500 0.75rem/18px var(--font-display);
+  color: var(--ink-soft);
+}
+
+.schedule__block {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  min-width: 0;
+  padding: 2px 5px;
+  border: 1px solid;
+  border-radius: 6px;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  /* clip ตัดส่วนเกินเหมือน hidden แต่ไม่สร้างกรอบเลื่อนของตัวเอง ป้ายข้างในจึงเกาะขอบของตารางได้ */
+  overflow: clip;
+}
+
+/* บนจอแคบเห็นตารางทีละไม่กี่ชั่วโมง ช่วงจองยาวจึงมักเลยออกทางซ้าย
+   ป้ายเวลาและชื่อเกาะขอบซ้ายของส่วนที่มองเห็น พนักงานจึงรู้ว่าใครใช้ห้องอยู่โดยไม่ต้องเลื่อนกลับ */
+.schedule__block-label {
+  position: sticky;
+  left: calc(var(--schedule-room-width) + 6px);
+  display: flex;
+  flex-direction: column;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.schedule__block:hover {
+  filter: brightness(0.96);
+}
+
+.schedule__block:focus-visible {
+  z-index: 3;
+  outline-offset: 1px;
+}
+
+.schedule__block-time {
+  font-family: var(--font-display);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.schedule__block-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.schedule__block--pending {
+  border-color: #b8800f;
+  border-style: dashed;
+  background: var(--warn-soft);
+  color: #5c3b00;
+}
+
+.schedule__block--confirmed {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+}
+
+.schedule__block--checked_in {
+  border-color: var(--ok);
+  background: var(--ok-soft);
+  color: #0e5633;
+}
+
+.schedule__block--completed {
+  border-color: var(--info);
+  background: var(--info-soft);
+  color: #074a55;
+}
+
+.schedule__block--no_show {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+  color: #8a1c16;
+}
+
+/* เส้นเวลาปัจจุบัน */
+.schedule__now {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  z-index: 1;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--danger);
+  pointer-events: none;
+}
+
+/* จุดหัวเส้นแสดงเฉพาะแถวแรก เส้นของแถวถัดไปต่อกันเป็นเส้นเดียว */
+.schedule__row:nth-child(2) .schedule__now::before {
+  content: '';
+  position: absolute;
+  top: -4px;
+  left: -4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--danger);
+}
+
+/* ---------- ตารางรายการจอง ---------- */
+
+.day-bookings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.table-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+
+.table-toolbar .section-title {
+  margin-bottom: 0;
+}
+
+.filter-chips {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.table-toolbar__search {
+  flex: 1 1 220px;
+  max-width: 320px;
+  margin-left: auto;
+}
+
+.table-toolbar__search .input {
+  width: 100%;
+}
+
+.booking-table th {
+  padding: 8px 12px;
+  border-bottom: 2px solid var(--line);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--ink-soft);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.booking-table td {
+  padding: 12px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.booking-table__time {
+  font-family: var(--font-display);
+  white-space: nowrap;
+}
+
+.booking-table__row:hover td {
+  background: #fafbfd;
+}
+
+.booking-table__row--attention td:first-child {
+  box-shadow: inset 4px 0 0 var(--danger);
+}
+
+/* จอแคบ: แต่ละแถวเป็นการ์ด ชื่อคอลัมน์ย้ายมาอยู่หน้าค่าของตัวเอง */
+@media (max-width: 859px) {
+  .booking-table,
+  .booking-table tbody,
+  .booking-table tr,
+  .booking-table td {
+    display: block;
+  }
+
+  .booking-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .booking-table tr {
+    margin-bottom: 10px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+  }
+
+  .booking-table td {
+    position: relative;
+    min-height: 32px;
+    padding: 5px 0 5px 5.25rem;
+    border: 0;
+  }
+
+  .booking-table td::before {
+    content: attr(data-label);
+    position: absolute;
+    top: 7px;
+    left: 0;
+    font-size: 0.8125rem;
+    color: var(--ink-soft);
+  }
+
+  .booking-table td:last-child {
+    padding: 10px 0 0;
+  }
+
+  .booking-table td:last-child::before {
+    content: none;
+  }
+
+  .booking-table__row:hover td {
+    background: none;
+  }
+
+  .booking-table__row--attention td:first-child {
+    box-shadow: none;
+  }
+
+  .booking-table__row--attention {
+    border-left: 5px solid var(--danger);
+  }
+}
+
+/* ---------- หน้าต่างของพนักงาน ---------- */
+
+.detail-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.detail-dialog__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.detail-dialog__status {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.detail-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.owner-form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: var(--space-3);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+
+.owner-form .field,
+.owner-form .alert {
+  align-self: stretch;
+}
+
+.history {
+  margin-left: 6px;
+  border-left: 2px solid var(--line);
+}
+
+.history__item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: 6px 0 6px 16px;
+  font-size: 0.9375rem;
+}
+
+.history__item::before {
+  content: '';
+  position: absolute;
+  top: 13px;
+  left: -6px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--surface);
+}
+
+.history__time {
+  font-family: var(--font-display);
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+.history__actor {
+  display: block;
+  font-weight: 600;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-3);
+}
+
+.room-options {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.room-option {
+  position: relative;
+  cursor: pointer;
+}
+
+.room-option__face {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 8px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.room-option__text {
+  min-width: 0;
+}
+
+.room-option input:checked + .room-option__face {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.room-option input:focus-visible + .room-option__face {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.room-option input:disabled + .room-option__face {
+  border-style: dashed;
+  background: var(--paper);
+  cursor: not-allowed;
+}
+
+.room-option input:disabled + .room-option__face .keycap {
+  opacity: 0.55;
+}
+
+.confirm-options {
+  display: flex;
+  flex-direction: column;
+}
+
+@media (max-width: 479px) {
+  .history__item {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}
+
+@media (min-width: 560px) {
+  .form-grid,
+  .room-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

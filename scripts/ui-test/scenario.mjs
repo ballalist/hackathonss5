@@ -1,0 +1,714 @@
+/**
+ * เส้นทางใช้งานที่ชุดทดสอบเดินตาม: ลูกค้าค้นหาและจองห้อง → พนักงานจัดการรายการ → ลูกค้าเห็นผล
+ * ใช้ชุดเดียวกันทั้งขนาด desktop และมือถือ
+ */
+import {
+  assert,
+  chooseChip,
+  click,
+  clickButton,
+  replaceText,
+  setDate,
+  waitForFocus,
+  waitForGone,
+  waitForSelector,
+  waitForText,
+  waitUntil,
+} from './browser.mjs';
+
+/**
+ * เวลาร้านจำลอง: วันเสาร์ 19 ธ.ค. 2569 เวลา 14:50 น. (ส่งให้แอปทาง ?demoNow=)
+ * ร้านเปิดอยู่ วันจันทร์ถัดไปเป็นวันปิด และข้อมูลตัวอย่างมีรายการครบทุกสถานะที่ต้องทดสอบ
+ */
+export const SCENARIO = {
+  demoNow: '2026-12-19T14:50',
+  nowMinute: 14 * 60 + 50,
+  today: '2026-12-19',
+  tomorrow: '2026-12-20',
+  closedDay: '2026-12-21',
+  pastDay: '2026-12-10',
+  beyondHorizon: '2027-02-01',
+};
+
+/** รายการในข้อมูลตัวอย่าง (src/data/seedBookings.ts) ที่แต่ละขั้นใช้ */
+const SEED = {
+  /** ยืนยันแล้ว เริ่ม 15:00 ยังไม่ได้รับมัดจำ: เช็กอินได้ตั้งแต่ 14:45 */
+  checkIn: 'SB-D0C2',
+  /** เริ่ม 13:00 ยังไม่เช็กอินและยังเหลือเวลาจอง: บันทึกไม่มาตามนัดแบบกันห้องไว้ แล้วปล่อยห้องภายหลัง */
+  noShowInProgress: { code: 'SB-D0A2', customer: 'คุณพิม' },
+  /** ของเมื่อวาน เลยเวลาจองแล้วแต่สถานะยังค้าง */
+  noShowOverdue: 'SB-P1B1',
+  /** คำขอรอยืนยันของวันนี้ 17:30 ที่ร้านปฏิเสธ */
+  rejected: { code: 'SB-D0A3', customer: 'คุณจูน' },
+  /** พรุ่งนี้ 13:00–14:30 ห้อง Shift รับมัดจำแล้ว: ลูกค้าค้นหาด้วยรหัสแล้วยกเลิกเอง */
+  lookup: { code: 'SB-D1B1', phone: '0800000122' },
+};
+
+/** ข้อมูลสมมติที่กรอกระหว่างทดสอบ */
+const WEB_CUSTOMER = { name: 'คุณทดสอบ ระบบ', phone: '0811112222', note: 'ขอจอโปรเจกเตอร์' };
+const LINE_CUSTOMER = { name: 'คุณไลน์ ทดสอบ', phone: '0822223333', lineName: 'line.test' };
+
+const MINUTE = { ten: 600, fourteen: 840, fifteen: 900 };
+const SUBMIT_REQUEST = '.details-form button[type="submit"]';
+const DIALOG = 'dialog[open]';
+const DIALOG_SUBMIT = 'dialog[open] button[type="submit"]';
+
+const roomCard = (roomId) => `article[aria-labelledby="room-${roomId}-name"]`;
+const statusCard = (code) => `article[aria-labelledby="booking-${code}-heading"]`;
+
+export async function runScenario(run) {
+  await customerBooksRoom(run);
+  await staffHandlesBookings(run);
+  await customerSeesOutcome(run);
+  await rulesPageSeparatesAssumptions(run);
+  await narrowestScreenStillFits(run);
+  summarizeAudits(run);
+}
+
+function goTo(page, route) {
+  return click(page, `a.app-nav__link[href="#${route}"]`);
+}
+
+async function searchRooms(page, { date, startMinute, durationMinutes, attendees }) {
+  await setDate(page, '#search-date', date);
+  await page.select('#search-start', String(startMinute));
+  await chooseChip(page, 'search-duration', durationMinutes);
+  await replaceText(page, '#search-attendees', String(attendees));
+}
+
+function availabilityOf(page, roomId) {
+  return page.$eval(`${roomCard(roomId)} .availability`, (element) => element.innerText.trim());
+}
+
+/** เปิดเครื่องมือทดสอบท้ายหน้าแล้วติ๊กเหตุการณ์จำลองสำหรับคำขอถัดไป */
+async function armDemoEvent(page, checkboxId) {
+  if (!(await page.$eval('details.demo-tools', (details) => details.open))) {
+    await click(page, 'details.demo-tools > summary');
+  }
+  await click(page, `#${checkboxId}`);
+}
+
+function waitForBookingRow(page, identifier, expectedText) {
+  return waitUntil(
+    page,
+    `แถวของ ${identifier} แสดง "${expectedText}"`,
+    (id, expected) =>
+      [...document.querySelectorAll('.booking-table__row')].some(
+        (row) => row.innerText.includes(id) && row.innerText.includes(expected),
+      ),
+    identifier,
+    expectedText,
+  );
+}
+
+function hasScheduleBlock(page, customerName) {
+  return page.$$eval(
+    '.schedule__block',
+    (blocks, name) => blocks.some((block) => block.textContent.includes(name)),
+    customerName,
+  );
+}
+
+function focusedLabel(page) {
+  return page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName);
+}
+
+function waitForScheduleBlockGone(page, customerName) {
+  return waitUntil(
+    page,
+    `ตารางห้องไม่มีช่วงของ ${customerName}`,
+    (name) =>
+      [...document.querySelectorAll('.schedule__block')].every(
+        (block) => !block.textContent.includes(name),
+      ),
+    customerName,
+  );
+}
+
+async function customerBooksRoom(run) {
+  const { page } = run;
+
+  await run.check('เปิดหน้าจอง: เห็นสถานะกำลังโหลด แล้วได้รายการห้อง', async () => {
+    await page.goto(`${run.baseUrl}?demoNow=${SCENARIO.demoNow}#book`, { waitUntil: 'domcontentloaded' });
+    await waitForSelector(page, '.results[aria-busy="true"]');
+    await waitForText(page, 'ว่าง ', '#results-heading');
+  });
+
+  await run.check('คีย์บอร์ด: ปุ่มข้ามไปเนื้อหาหลักรับโฟกัสแรก มองเห็นได้ มีกรอบโฟกัส และพาไปที่เนื้อหา', async () => {
+    await page.keyboard.press('Tab');
+    await waitForFocus(page, 'ปุ่มข้ามไปเนื้อหาหลักที่แสดงบนจอ', () => {
+      const element = document.activeElement;
+      const box = element.getBoundingClientRect();
+      return element.classList.contains('skip-link') && box.top >= 0 && box.height > 0;
+    });
+    const outlineStyle = await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle);
+    assert(outlineStyle !== 'none', 'ปุ่มที่ได้โฟกัสไม่มีกรอบโฟกัส');
+    await page.keyboard.press('Enter');
+    await waitForFocus(page, 'เนื้อหาหลัก', () => document.activeElement?.id === 'main');
+    assert(new URL(page.url()).hash === '#book', 'ปุ่มข้ามไปเนื้อหาหลักทำให้เปลี่ยนหน้า');
+  });
+
+  await run.check('ยังไม่มีการจอง: หน้าการจองของฉันบอกสถานะว่างและมีปุ่มไปจอง', async () => {
+    await goTo(page, 'my-bookings');
+    await waitForText(page, 'ยังไม่มีการจองในอุปกรณ์นี้', 'main');
+    await waitForSelector(page, 'main a[href="#book"]');
+    await run.inspect('การจองของฉัน (ยังไม่มีรายการ)');
+    await goTo(page, 'book');
+    await waitForText(page, 'ว่าง ', '#results-heading');
+  });
+
+  await run.check('วันปิดร้าน: ชิปวันจันทร์เลือกไม่ได้ และเลือกจากปฏิทินได้ข้อความแจ้ง', async () => {
+    const isChipDisabled = await page.$eval(
+      `input[name="search-date-chip"][value="${SCENARIO.closedDay}"]`,
+      (input) => input.disabled,
+    );
+    assert(isChipDisabled, 'ชิปของวันปิดร้านยังเลือกได้');
+    await setDate(page, '#search-date', SCENARIO.closedDay);
+    await waitForText(page, 'ร้านปิดทุกวันจันทร์', '.search-panel');
+    await waitForText(page, 'ยังค้นหาห้องไม่ได้', '#results-heading');
+    await waitForSelector(page, '#search-date[aria-invalid="true"]');
+  });
+
+  await run.check('จองล่วงหน้าเกิน 30 วัน: แจ้งวันสุดท้ายที่จองได้', async () => {
+    await setDate(page, '#search-date', SCENARIO.beyondHorizon);
+    await waitForText(page, 'จองล่วงหน้าได้ไม่เกิน 30 วัน', '.search-panel');
+  });
+
+  await run.check('วันที่ผ่านมาแล้ว: แจ้งให้เลือกวันนี้หรือวันถัดไป', async () => {
+    await setDate(page, '#search-date', SCENARIO.pastDay);
+    await waitForText(page, 'วันที่นี้ผ่านมาแล้ว', '.search-panel');
+  });
+
+  let lastStartMinute = 0;
+  await run.check('เวลาเริ่มและระยะเวลา: เลือกได้เฉพาะรอบ 30 นาทีในเวลาเปิดร้าน 1–4 ชม. และเวลาที่ผ่านแล้วของวันนี้ถูกปิด', async () => {
+    await setDate(page, '#search-date', SCENARIO.today);
+    const starts = await page.$$eval('#search-start option', (options) =>
+      options.filter((option) => option.value !== '').map((option) => ({ minute: Number(option.value), disabled: option.disabled })),
+    );
+    lastStartMinute = starts[starts.length - 1].minute;
+    assert(
+      starts.every(({ minute }) => minute % 30 === 0 && minute >= 9 * 60 && minute < 20 * 60),
+      'มีเวลาเริ่มที่ไม่ลงรอบ 30 นาทีหรืออยู่นอกเวลาเปิดร้าน',
+    );
+    assert(
+      starts.every(({ minute, disabled }) => disabled === minute <= SCENARIO.nowMinute),
+      'เวลาที่ผ่านแล้วของวันนี้ยังเลือกได้ หรือเวลาที่ยังไม่ถึงถูกปิด',
+    );
+    const durations = await page.$$eval('input[name="search-duration"]', (inputs) => inputs.map((input) => Number(input.value)));
+    assert(
+      durations.length > 0 && durations.every((minutes) => minutes >= 60 && minutes <= 240 && minutes % 30 === 0),
+      'มีระยะเวลาที่ผิดกติกาให้เลือก',
+    );
+  });
+
+  await run.check('เวลาสิ้นสุดเกินเวลาปิดร้าน: แจ้งใต้ช่องระยะเวลาพร้อมวิธีแก้', async () => {
+    await searchRooms(page, { date: SCENARIO.tomorrow, startMinute: lastStartMinute, durationMinutes: 240, attendees: 2 });
+    await waitForText(page, 'เกินเวลาปิดร้าน 20:00', '#search-duration-error');
+    await waitForText(page, 'ยังค้นหาห้องไม่ได้', '#results-heading');
+    await page.$eval('#search-duration-error', (element) => element.scrollIntoView({ block: 'center' }));
+    await run.capture('book-validation');
+    await run.inspect('หน้าจอง: ข้อมูลค้นหาผิดกติกา');
+  });
+
+  await run.check('เวลาชนและเวลาเตรียมห้อง: ห้องขึ้นไม่ว่างพร้อมเหตุผล และบอกเมื่อไม่มีห้องว่างเลย', async () => {
+    await searchRooms(page, { date: SCENARIO.today, startMinute: MINUTE.fifteen, durationMinutes: 60, attendees: 2 });
+    await waitForText(page, 'ว่าง 0 จาก 4 ห้อง', '#results-heading');
+    await waitForText(page, 'ต้องเว้น 15 นาที', roomCard('tab'));
+    await waitForText(page, 'มีการจองช่วง', roomCard('shift'));
+    await waitForText(page, 'ไม่มีห้องว่างในช่วงเวลานี้', '.results');
+  });
+
+  await run.check('จำนวนคนเกินความจุ: ห้องเล็กขึ้นไม่ว่าง และเกินห้องใหญ่สุดมีข้อความแจ้ง', async () => {
+    await searchRooms(page, { date: SCENARIO.tomorrow, startMinute: MINUTE.fourteen, durationMinutes: 60, attendees: 12 });
+    await waitForText(page, 'รองรับ 4 คน', `${roomCard('tab')} .room-card__reason`);
+    await replaceText(page, '#search-attendees', '20');
+    await waitForText(page, 'ห้องที่ใหญ่ที่สุดรองรับ 16 คน', '.search-panel');
+  });
+
+  await run.check('ค้นหาห้อง: เห็นห้องว่างและไม่ว่าง ราคา มัดจำ และเวลาเริ่มอื่นที่แนะนำ', async () => {
+    await searchRooms(page, { date: SCENARIO.tomorrow, startMinute: MINUTE.ten, durationMinutes: 120, attendees: 4 });
+    await waitForText(page, 'ว่าง 2 จาก 4 ห้อง', '#results-heading');
+    assert((await availabilityOf(page, 'shift')) === 'ว่าง', 'ห้อง Shift ควรว่าง');
+    assert((await availabilityOf(page, 'tab')) === 'ไม่ว่าง', 'ห้อง Tab ควรไม่ว่าง');
+    const price = await page.$eval(`${roomCard('shift')} .price`, (element) => element.innerText);
+    assert(price.includes('฿') && price.includes('มัดจำ'), 'การ์ดห้องว่างไม่แสดงราคารวมหรือมัดจำ');
+    await waitForSelector(page, `${roomCard('tab')} .alternatives .chip-button`);
+    await run.capture('book-search', { fullPage: true });
+    await run.inspect('หน้าจอง: ผลค้นหาห้อง');
+  });
+
+  await run.check('เลือกห้อง: ไปขั้นกรอกข้อมูล โฟกัสย้ายไปหัวข้อของขั้น และเห็นสรุปราคากับมัดจำ', async () => {
+    await clickButton(page, 'เลือกห้อง Shift');
+    await waitForFocus(page, 'หัวข้อขั้นกรอกข้อมูล', () => document.activeElement?.id === 'details-step-title');
+    await waitForText(page, 'มัดจำ', '.details-layout');
+  });
+
+  await run.check('ส่งฟอร์มว่าง: สรุปข้อผิดพลาด ลิงก์พาไปช่องที่ผิด และช่องมี aria-invalid', async () => {
+    await click(page, SUBMIT_REQUEST);
+    await waitForText(page, 'แก้ไข 3 จุดก่อนส่งคำขอ', '.details-form');
+    for (const id of ['booking-name', 'booking-phone', 'booking-terms']) {
+      await waitForSelector(page, `#${id}[aria-invalid="true"]`);
+    }
+    await run.capture('details-errors', { fullPage: true });
+    await run.inspect('หน้าจอง: ฟอร์มมีข้อผิดพลาด');
+    await click(page, '.details-form .alert .link-button');
+    await waitForFocus(page, 'ช่องชื่อผู้จอง', () => document.activeElement?.id === 'booking-name');
+  });
+
+  await run.check('เบอร์โทรผิดรูปแบบ: แจ้งรูปแบบที่ถูกใต้ช่อง', async () => {
+    await replaceText(page, '#booking-phone', '12345');
+    await page.keyboard.press('Tab');
+    await waitForText(page, 'เบอร์โทรต้องขึ้นต้นด้วย 0', '.details-form');
+  });
+
+  await run.check('ส่งคำขอไม่สำเร็จ (เครือข่าย): เห็นสถานะกำลังส่ง ข้อความผิดพลาด และข้อมูลที่กรอกยังอยู่', async () => {
+    await replaceText(page, '#booking-name', WEB_CUSTOMER.name);
+    await replaceText(page, '#booking-phone', WEB_CUSTOMER.phone);
+    await replaceText(page, '#booking-note', WEB_CUSTOMER.note);
+    await click(page, '#booking-terms');
+    await armDemoEvent(page, 'demo-fail');
+    await click(page, SUBMIT_REQUEST);
+    await waitForText(page, 'กำลังส่งคำขอ', SUBMIT_REQUEST);
+    await waitForText(page, 'ส่งคำขอไม่สำเร็จ ข้อมูลที่กรอกยังอยู่ครบ', '.details-form');
+    const keptName = await page.$eval('#booking-name', (input) => input.value);
+    assert(keptName === WEB_CUSTOMER.name, 'ข้อมูลที่กรอกหายหลังส่งไม่สำเร็จ');
+  });
+
+  await run.check('มีลูกค้าอีกรายจองตัดหน้า: ระบบตรวจซ้ำตอนบันทึก ไม่ให้จองซ้อน และพากลับไปเลือกใหม่', async () => {
+    await armDemoEvent(page, 'demo-race');
+    await click(page, SUBMIT_REQUEST);
+    await waitForText(page, 'ห้องนี้เพิ่งถูกจองไปแล้ว', '.details-form');
+    await run.capture('details-conflict');
+    await clickButton(page, 'เลือกเวลาหรือห้องใหม่', '.details-form');
+    await waitForText(page, 'ว่าง 1 จาก 4 ห้อง', '#results-heading');
+    assert((await availabilityOf(page, 'shift')) === 'ไม่ว่าง', 'ห้องที่ถูกจองตัดหน้ายังขึ้นว่าง');
+  });
+
+  await run.check('ส่งคำขอสำเร็จ: ได้รหัสการจอง สถานะรอยืนยัน และคำอธิบายขั้นถัดไป', async () => {
+    await clickButton(page, 'เลือกห้อง Enter');
+    await waitForSelector(page, '#booking-name');
+    const keptName = await page.$eval('#booking-name', (input) => input.value);
+    assert(keptName === WEB_CUSTOMER.name, 'ข้อมูลผู้จองหายเมื่อกลับไปเลือกห้องใหม่');
+    if (!(await page.$eval('#booking-terms', (input) => input.checked))) await click(page, '#booking-terms');
+    await click(page, SUBMIT_REQUEST);
+    await waitForFocus(page, 'หัวข้อผลการจอง', () => document.activeElement?.id === 'result-step-title');
+    run.bookingCode = await page.$eval('.status-card__code', (element) => element.innerText.trim());
+    assert(/^SB-[A-Z0-9]{4}$/.test(run.bookingCode), `รหัสการจองผิดรูปแบบ: ${run.bookingCode}`);
+    await waitForText(page, 'รอยืนยัน', '.status-card .badge');
+    await waitForText(page, `ส่งคำขอจอง ${run.bookingCode} แล้ว`, '.toast');
+    await run.capture('book-result-toast', { keepToast: true });
+    await run.capture('book-result', { fullPage: true });
+    await run.inspect('หน้าจอง: ผลการจอง');
+  });
+
+  await run.check('การจองของฉัน: เห็นรายการที่เพิ่งจอง และค้นหาด้วยรหัสกับเบอร์โทรได้', async () => {
+    await click(page, '.result-actions a[href="#my-bookings"]');
+    await waitForSelector(page, `.my-bookings__list ${statusCard(run.bookingCode)}`);
+    await click(page, '.lookup-form button[type="submit"]');
+    await waitForText(page, 'กรอกรหัสการจอง', '.lookup-form');
+    await replaceText(page, '#lookup-code', 'SB-0000');
+    await replaceText(page, '#lookup-phone', '0800000000');
+    await click(page, '.lookup-form button[type="submit"]');
+    await waitForText(page, 'ไม่พบการจองนี้', '.lookup-form');
+    await replaceText(page, '#lookup-code', SEED.lookup.code);
+    await replaceText(page, '#lookup-phone', SEED.lookup.phone);
+    await click(page, '.lookup-form button[type="submit"]');
+    await waitForSelector(page, statusCard(SEED.lookup.code));
+  });
+}
+
+async function staffHandlesBookings(run) {
+  const { page } = run;
+
+  await run.check('หน้าพนักงาน: เห็นคิวที่ต้องจัดการ สถานะห้องตอนนี้ ตารางห้อง และตารางรายการจอง', async () => {
+    await goTo(page, 'staff');
+    for (const selector of ['#queue-title', '#rooms-now-title', '.schedule', '.booking-table']) {
+      await waitForSelector(page, selector);
+    }
+    await run.capture('staff', { fullPage: true });
+    await run.inspect('หน้าพนักงาน');
+  });
+
+  await run.check('ตารางห้องรายวัน: เลื่อนในกรอบของตัวเอง หน้าไม่ล้นจอ เปิดมาเห็นเวลาปัจจุบัน และป้ายของช่วงที่เลยขอบยังอ่านได้', async () => {
+    const schedule = await page.$eval('.schedule', (scroller) => {
+      const frame = scroller.getBoundingClientRect();
+      const nowLine = scroller.querySelector('.schedule__now')?.getBoundingClientRect();
+      // คอลัมน์ชื่อห้องตรึงอยู่ทางซ้าย ช่วงจองที่เลื่อนเลยไปจะอยู่ใต้คอลัมน์นี้
+      const roomColumnRight = scroller.querySelector('.schedule__room').getBoundingClientRect().right;
+      const hiddenLabels = [...scroller.querySelectorAll('.schedule__block')]
+        .filter((block) => {
+          const box = block.getBoundingClientRect();
+          const label = block.querySelector('.schedule__block-label').getBoundingClientRect();
+          const visibleWidth = Math.min(box.right, frame.right) - Math.max(box.left, roomColumnRight);
+          const hasRoomForLabel = visibleWidth >= label.width + 12;
+          return hasRoomForLabel && label.left < roomColumnRight;
+        })
+        .map((block) => block.querySelector('.schedule__block-label').textContent);
+      return {
+        needsScroll: scroller.scrollWidth > scroller.clientWidth,
+        overflowX: getComputedStyle(scroller).overflowX,
+        isNowLineInView: Boolean(nowLine) && nowLine.left >= frame.left && nowLine.right <= frame.right,
+        pageOverflowPx: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        hiddenLabels,
+      };
+    });
+    assert(schedule.pageOverflowPx <= 0, `หน้าล้นจอ ${schedule.pageOverflowPx}px`);
+    assert(!schedule.needsScroll || schedule.overflowX === 'auto', 'ตารางห้องกว้างกว่ากรอบแต่เลื่อนไม่ได้');
+    assert(schedule.isNowLineInView, 'เส้นเวลาปัจจุบันอยู่นอกส่วนที่มองเห็น');
+    assert(
+      schedule.hiddenLabels.length === 0,
+      `ช่วงจองยังเห็นอยู่แต่ป้ายถูกเลื่อนออกนอกส่วนที่มองเห็น: ${schedule.hiddenLabels.join(', ')}`,
+    );
+  });
+
+  await run.check('ยืนยันคำขอจากเว็บ: บันทึกว่ารับมัดจำ แล้วสถานะเป็นยืนยันแล้ว', async () => {
+    await setDate(page, '#day-nav-date', SCENARIO.tomorrow);
+    await clickButton(page, `ยืนยัน ${run.bookingCode}`, '.booking-table');
+    await waitForSelector(page, `${DIALOG} #action-deposit`);
+    await waitForFocus(page, 'ในหน้าต่างยืนยัน', () => document.querySelector('dialog[open]')?.contains(document.activeElement));
+    await click(page, '#action-deposit');
+    await run.capture('staff-confirm-dialog');
+    await run.inspect('หน้าพนักงาน: หน้าต่างยืนยันการจอง');
+    await click(page, DIALOG_SUBMIT);
+    await waitForText(page, `${run.bookingCode}: ยืนยันแล้ว`, '.toast');
+    await waitForBookingRow(page, run.bookingCode, 'ยืนยันแล้ว');
+    await waitForBookingRow(page, run.bookingCode, 'รับมัดจำแล้ว');
+  });
+
+  await run.check('เช็กอิน: เตือนว่ายังไม่ได้รับมัดจำ แล้วสถานะเป็นเช็กอินแล้ว', async () => {
+    await clickButton(page, 'วันนี้', '.day-nav');
+    await clickButton(page, `เช็กอิน ${SEED.checkIn}`, '.booking-table');
+    await waitForText(page, 'ยังไม่ได้รับมัดจำ', DIALOG);
+    await click(page, DIALOG_SUBMIT);
+    await waitForText(page, `${SEED.checkIn}: เช็กอินแล้ว`, '.toast');
+    await waitForBookingRow(page, SEED.checkIn, 'เช็กอินแล้ว');
+  });
+
+  await run.check('ยกเลิก (ปฏิเสธคำขอ): ต้องระบุเหตุผล แล้วห้องกลับมาว่างในตารางห้อง', async () => {
+    await clickButton(page, `ยกเลิก ${SEED.rejected.code}`, '.booking-table');
+    await waitForSelector(page, `${DIALOG} #action-text`);
+    await click(page, DIALOG_SUBMIT);
+    await waitForText(page, 'ระบุเหตุผลที่ยกเลิก', DIALOG);
+    await waitForFocus(page, 'ช่องเหตุผลที่ยกเลิก', () => document.activeElement?.id === 'action-text');
+    await page.keyboard.type('ห้องปิดซ่อมแอร์ช่วงเย็น แจ้งลูกค้าทาง LINE แล้ว');
+    await click(page, DIALOG_SUBMIT);
+    await waitForText(page, `${SEED.rejected.code}: ยกเลิกแล้ว`, '.toast');
+    await waitForBookingRow(page, SEED.rejected.code, 'ยกเลิกแล้ว');
+    await waitForScheduleBlockGone(page, SEED.rejected.customer);
+  });
+
+  await run.check('ไม่มาตามนัดแบบกันห้องไว้: ห้องยังไม่ว่าง รายการขึ้นคิว และยังเช็กอินหรือปล่อยห้องได้', async () => {
+    const { code, customer } = SEED.noShowInProgress;
+    await clickButton(page, `ไม่มาตามนัด ${code}`, '.booking-table');
+    await waitForSelector(page, `${DIALOG} input[name="release-room"]`);
+    // การปล่อยห้องต้องเป็นการเลือกของพนักงาน ค่าเริ่มต้นจึงเป็น "ยังกันห้องไว้"
+    const holdIsDefault = await page.$eval(`${DIALOG} input[name="release-room"]`, (input) => input.checked);
+    assert(holdIsDefault, 'ค่าเริ่มต้นไม่ใช่ "ยังกันห้องไว้"');
+    await run.capture('staff-no-show-dialog');
+    await click(page, DIALOG_SUBMIT);
+    await waitForText(page, `${code}: บันทึกไม่มาตามนัดแล้ว`, '.toast');
+    await waitForBookingRow(page, code, 'ยังกันห้องไว้');
+    assert(await hasScheduleBlock(page, customer), 'ห้องถูกปล่อยทั้งที่เลือกกันห้องไว้');
+    for (const name of [`เช็กอิน ${code}`, `ปล่อยห้อง ${code}`]) {
+      await waitForSelector(page, `.booking-table button[aria-label="${name}"]`);
+    }
+    await waitForText(page, 'ยังกันห้องไว้ถึง 15:00', '.queue');
+    // ปุ่ม "ไม่มาตามนัด" หายไปหลังบันทึก โฟกัสต้องอยู่ที่แถวเดิม ไม่กระโดดไปต้นหน้า
+    await waitForFocus(
+      page,
+      `ปุ่ม "รายละเอียด ${code}" ของแถวเดิม`,
+      (label) =>
+        document.activeElement?.getAttribute('aria-label') === label &&
+        document.activeElement.closest('.booking-table') !== null,
+      `รายละเอียด ${code}`,
+    );
+  });
+
+  await run.check('ปล่อยห้องที่กันไว้ภายหลัง: ช่วงเวลานั้นกลับมาว่าง และรายการออกจากคิว', async () => {
+    const { code, customer } = SEED.noShowInProgress;
+    await clickButton(page, `ปล่อยห้อง ${code}`, '.booking-table');
+    await waitForText(page, 'ห้องจะกลับมาว่างถึง 15:00', DIALOG);
+    await click(page, DIALOG_SUBMIT);
+    await waitForText(page, `${code}: ปล่อยห้องแล้ว`, '.toast');
+    await waitForBookingRow(page, code, 'ปล่อยห้องแล้ว');
+    await waitForScheduleBlockGone(page, customer);
+    await waitUntil(
+      page,
+      `${code} ออกจากคิวที่ต้องจัดการ`,
+      (bookingCode) => !document.querySelector('.queue').textContent.includes(bookingCode),
+      code,
+    );
+  });
+
+  await run.check('ไม่มาตามนัด (เลยเวลาจองแล้ว): บันทึกจากคิวที่ต้องจัดการ แล้วรายการออกจากคิว', async () => {
+    const showAllQueue = '.queue button[aria-expanded="false"]';
+    if (await page.$(showAllQueue)) await click(page, showAllQueue);
+    await clickButton(page, `ไม่มาตามนัด ${SEED.noShowOverdue}`, '.queue');
+    await waitForSelector(page, `${DIALOG} #action-text`);
+    assert((await page.$(`${DIALOG} input[name="release-room"]`)) === null, 'ยังถามเรื่องปล่อยห้องทั้งที่หมดเวลาจองแล้ว');
+    await click(page, DIALOG_SUBMIT);
+    await waitForText(page, `${SEED.noShowOverdue}: บันทึกไม่มาตามนัดแล้ว`, '.toast');
+    await waitUntil(
+      page,
+      `${SEED.noShowOverdue} ออกจากคิวที่ต้องจัดการ`,
+      (code) => !document.querySelector('.queue').innerText.includes(code),
+      SEED.noShowOverdue,
+    );
+  });
+
+  await run.check('บันทึกการจองที่ลูกค้าแจ้งทาง LINE: ห้องที่ไม่ว่างเลือกไม่ได้ และบันทึกสำเร็จ', async () => {
+    await clickButton(page, 'บันทึกการจองใหม่', '.staff-head');
+    await waitForSelector(page, `${DIALOG} #create-date`);
+    await click(page, DIALOG_SUBMIT);
+    await waitForText(page, 'จุดก่อนบันทึก', DIALOG);
+    await setDate(page, '#create-date', SCENARIO.tomorrow);
+    await page.select('#create-start', String(MINUTE.fourteen));
+    await page.select('#create-duration', '60');
+    await replaceText(page, '#create-attendees', '3');
+    await waitForSelector(page, `${DIALOG} .room-options`);
+    // พรุ่งนี้ห้อง Shift มีจอง 13:00–14:30 และต้องเว้นเวลาเตรียมห้อง จึงเริ่ม 14:00 ไม่ได้
+    const isShiftDisabled = await page.$$eval(`${DIALOG} label.room-option`, (labels) =>
+      labels.find((label) => label.innerText.includes('Shift')).querySelector('input').disabled,
+    );
+    assert(isShiftDisabled, 'ห้องที่ไม่ว่างยังเลือกได้ในหน้าต่างของพนักงาน');
+    await click(page, `${DIALOG} label.room-option:has(input:not(:disabled))`);
+    await replaceText(page, '#create-name', LINE_CUSTOMER.name);
+    await replaceText(page, '#create-phone', LINE_CUSTOMER.phone);
+    await replaceText(page, '#create-line', LINE_CUSTOMER.lineName);
+    await run.capture('staff-create-dialog');
+    await run.inspect('หน้าพนักงาน: หน้าต่างบันทึกการจองใหม่');
+    await click(page, DIALOG_SUBMIT);
+    await waitForText(page, 'บันทึกการจอง SB-', '.toast');
+    await waitForGone(page, DIALOG);
+    await waitForBookingRow(page, LINE_CUSTOMER.name, 'ยืนยันแล้ว');
+  });
+
+  await run.check('รายละเอียดรายการ: เห็นประวัติว่าใครทำอะไรเมื่อไร และปิดแล้วโฟกัสกลับไปที่ปุ่มเดิม', async () => {
+    const openDetail = `รายละเอียด ${SEED.checkIn}`;
+    await clickButton(page, 'วันนี้', '.day-nav');
+    await clickButton(page, openDetail, '.booking-table');
+    await waitForSelector(page, `${DIALOG} #history-title`);
+    const events = await page.$$eval(`${DIALOG} .history__item`, (items) => items.map((item) => item.innerText));
+    assert(events.length >= 3, `ประวัติมี ${events.length} รายการ ควรมีอย่างน้อย 3`);
+    assert(events.some((text) => text.includes('ลูกค้าเช็กอิน')), 'ประวัติไม่มีรายการเช็กอิน');
+    await run.capture('staff-detail-dialog');
+    await run.inspect('หน้าพนักงาน: หน้าต่างรายละเอียด');
+    await page.keyboard.press('Escape');
+    await waitForGone(page, DIALOG);
+    await waitForFocus(
+      page,
+      `ปุ่ม "${openDetail}"`,
+      (label) => document.activeElement?.getAttribute('aria-label') === label,
+      openDetail,
+    );
+  });
+
+  await run.check('หน้าต่างต่อกัน (รายละเอียด → ยกเลิก): ปิดแล้วโฟกัสกลับไปที่ปุ่มที่เปิดหน้าต่างแรก', async () => {
+    const openDetail = `รายละเอียด ${run.bookingCode}`;
+    await setDate(page, '#day-nav-date', SCENARIO.tomorrow);
+    await clickButton(page, openDetail, '.booking-table');
+    await clickButton(page, 'ยกเลิก', `${DIALOG} .detail-dialog__actions`);
+    await waitForText(page, 'ยกเลิกการจอง', `${DIALOG} .modal__title`);
+    await clickButton(page, 'ไม่ยกเลิก', DIALOG);
+    await waitForGone(page, DIALOG);
+    await waitForFocus(
+      page,
+      `ปุ่ม "${openDetail}"`,
+      (label) => document.activeElement?.getAttribute('aria-label') === label,
+      openDetail,
+    ).catch(async (error) => {
+      throw new Error(`${error.message} (โฟกัสอยู่ที่ ${await focusedLabel(page)})`);
+    });
+  });
+
+  await run.check('ไม่แน่ใจ ส่งให้เจ้าของร้านตัดสิน: แจ้งผลในหน้าต่างเดิม โฟกัสไม่หลุด และรายการขึ้นคิว', async () => {
+    await clickButton(page, `รายละเอียด ${run.bookingCode}`, '.booking-table');
+    await replaceText(page, '#owner-note', 'ลูกค้าขอเลื่อนจ่ายมัดจำเป็นวันใช้ห้อง');
+    await click(page, `${DIALOG} .owner-form button[type="submit"]`);
+    await waitForText(page, 'ส่งให้เจ้าของร้านแล้ว', `${DIALOG} .owner-form`);
+    await waitForFocus(
+      page,
+      'ข้อความผลลัพธ์ในหน้าต่าง',
+      () => document.activeElement?.closest('dialog[open] .owner-form') !== null,
+    );
+    const toastTexts = await page.$$eval('.toast', (toasts) => toasts.map((toast) => toast.innerText));
+    assert(!toastTexts.some((text) => text.includes('เจ้าของร้าน')), 'ยังใช้การแจ้งเตือนมุมจอทั้งที่หน้าต่างบังอยู่');
+    await page.keyboard.press('Escape');
+    await waitForGone(page, DIALOG);
+    await waitForBookingRow(page, run.bookingCode, 'รอเจ้าของร้านตัดสิน');
+    await clickButton(page, 'วันนี้', '.day-nav');
+  });
+
+  await run.check('โหลดรายการจองไม่สำเร็จ: เห็นข้อความกับปุ่มลองใหม่ แล้วโหลดได้เมื่อลองอีกครั้ง', async () => {
+    await armDemoEvent(page, 'demo-fail');
+    await clickButton(page, 'โหลดรายการจองใหม่', 'details.demo-tools');
+    await waitForText(page, 'โหลดรายการจองไม่สำเร็จ', '#main');
+    await run.inspect('หน้าพนักงาน: โหลดรายการไม่สำเร็จ');
+    await clickButton(page, 'ลองโหลดอีกครั้ง', '#main');
+    await waitForSelector(page, '.booking-table');
+  });
+
+  await run.check('ตัวกรองและค้นหา: กรองตามสถานะได้ บอกเมื่อไม่พบรายการ และส่งออกหน้าได้ครบทุกแถวแม้กรองอยู่', async () => {
+    await replaceText(page, '#booking-search', 'zzzz');
+    await waitForText(page, 'ไม่พบรายการที่ตรงกับตัวกรอง', '.day-bookings');
+    await clickButton(page, 'ล้างตัวกรอง', '.day-bookings');
+    await waitForSelector(page, '.booking-table');
+    const closedCount = await page.$eval(
+      'label:has(> input[name="status-filter"][value="closed"]) .choice-chip__count',
+      (element) => Number(element.innerText),
+    );
+    await chooseChip(page, 'status-filter', 'closed');
+    await waitUntil(
+      page,
+      `ตารางเหลือ ${closedCount} รายการที่ปิดแล้ว`,
+      (expected) => document.querySelectorAll('.booking-table__row').length === expected,
+      closedCount,
+    );
+
+    // Claude Artifact ส่งออกหน้าเป็น Markdown ได้ ตารางที่กรองอยู่และคิวที่ย่อไว้ต้องส่งออกครบทุกรายการ
+    const totalCount = await page.$eval(
+      'label:has(> input[name="status-filter"][value="all"]) .choice-chip__count',
+      (element) => Number(element.innerText),
+    );
+    const queueCount = await page.$eval('#queue-title .count-pill', (pill) => Number.parseInt(pill.innerText, 10));
+    const exported = await page.evaluate(() => {
+      const lists = {};
+      const setRows = (selector, rows) => {
+        lists[selector] = { rows: rows.length, exists: document.querySelector(selector) !== null, sample: rows[0] };
+      };
+      window.dispatchEvent(new CustomEvent('claude:export', { detail: { setRows } }));
+      return lists;
+    });
+    const table = exported['#day-booking-table'];
+    const queue = exported['#attention-queue-list'];
+    assert(table?.exists && table.rows === totalCount, `ตารางส่งออก ${table?.rows} แถว ควรได้ ${totalCount}`);
+    assert(queue?.exists && queue.rows === queueCount, `คิวส่งออก ${queue?.rows} รายการ ควรได้ ${queueCount}`);
+    assert(table.sample['สถานะ'] && table.sample['รหัส'], 'แถวที่ส่งออกไม่มีรหัสหรือสถานะ');
+
+    await chooseChip(page, 'status-filter', 'all');
+  });
+
+  await run.check('วันปิดร้านในหน้าพนักงาน: บอกว่าร้านปิดและไม่มีรายการ', async () => {
+    await setDate(page, '#day-nav-date', SCENARIO.closedDay);
+    await waitForText(page, 'ร้านปิด จ. 21 ธ.ค. 2569 ไม่มีรายการจอง', '.day-bookings');
+    await waitForText(page, 'ร้านปิด', '.day-nav');
+    await clickButton(page, 'วันนี้', '.day-nav');
+  });
+}
+
+async function customerSeesOutcome(run) {
+  const { page } = run;
+
+  await run.check('ลูกค้าเห็นผลต่อเนื่อง: สถานะเปลี่ยนเป็นยืนยันแล้วและมัดจำถูกบันทึก หลังพนักงานยืนยัน', async () => {
+    await goTo(page, 'my-bookings');
+    await waitForText(page, 'ยืนยันแล้ว', `${statusCard(run.bookingCode)} .badge`);
+    await waitForText(page, 'ร้านได้รับแล้ว', statusCard(run.bookingCode));
+    await run.capture('my-bookings', { fullPage: true });
+    await run.inspect('การจองของฉัน');
+  });
+
+  await run.check('ลูกค้ายกเลิกเอง: เห็นผลเรื่องมัดจำก่อนยืนยัน แล้วสถานะเป็นยกเลิกแล้ว', async () => {
+    await clickButton(page, 'ยกเลิกการจองนี้', statusCard(SEED.lookup.code));
+    await waitForText(page, 'เรื่องมัดจำ', DIALOG);
+    await run.capture('customer-cancel-dialog');
+    await run.inspect('การจองของฉัน: หน้าต่างยกเลิก');
+    await click(page, DIALOG_SUBMIT);
+    await waitForText(page, 'ยกเลิกแล้ว', `${statusCard(SEED.lookup.code)} .badge`);
+  });
+}
+
+async function rulesPageSeparatesAssumptions(run) {
+  const { page } = run;
+
+  await run.check('หน้ากติกา: แยกสิ่งที่พี่แนนยืนยัน 6 ข้อ ออกจากสมมติฐาน 12 ข้อ', async () => {
+    await goTo(page, 'rules');
+    await waitForText(page, 'พี่แนนยืนยันแล้ว', 'main');
+    const text = await page.$eval('main', (main) => main.innerText);
+    const codes = (prefix, count) => Array.from({ length: count }, (_, index) => `${prefix}${String(index + 1).padStart(2, '0')}`);
+    for (const code of [...codes('R', 6), ...codes('A', 12)]) {
+      assert(text.includes(code), `หน้ากติกาไม่มีข้อ ${code}`);
+    }
+    await run.capture('rules', { fullPage: true });
+    await run.inspect('หน้ากติกา');
+  });
+}
+
+/** จอมือถือที่แคบที่สุดที่ยังมีใช้ (320 px) ตรวจโครงของหน้าหลักทุกหน้าโดยไม่เดินเส้นทางซ้ำ */
+const NARROWEST = { width: 320, height: 640 };
+const MAIN_ROUTES = [
+  { route: 'my-bookings', label: 'การจองของฉัน', ready: '.lookup-form' },
+  { route: 'staff', label: 'หน้าพนักงาน', ready: '.booking-table' },
+  { route: 'rules', label: 'หน้ากติกา', ready: '#assumed-title' },
+  { route: 'book', label: 'หน้าจอง', ready: '.step' },
+];
+
+async function narrowestScreenStillFits(run) {
+  const { page } = run;
+
+  await run.check('จอแคบสุด 320 px: เมนูอยู่แถวเดียว ช่องจำนวนคนแสดงเลขสองหลักครบ และหน้าหลักทุกหน้าไม่ล้นจอ', async () => {
+    const original = page.viewport();
+    await page.setViewport({ ...original, ...NARROWEST });
+    try {
+      const problems = [];
+      for (const { route, label, ready } of MAIN_ROUTES) {
+        await goTo(page, route);
+        await waitForSelector(page, ready);
+        await run.inspect(`จอ 320 px: ${label}`, { axe: false });
+        const overflowPx = run.layoutAudits.at(-1).overflowPx;
+        if (overflowPx > 0) problems.push(`${label} ล้น ${overflowPx}px`);
+      }
+
+      const nav = await page.$eval('.app-nav__list', (list) => ({
+        rows: new Set([...list.children].map((item) => Math.round(item.getBoundingClientRect().top))).size,
+        overflowPx: list.scrollWidth - list.clientWidth,
+      }));
+      if (nav.rows !== 1) problems.push(`เมนูขึ้น ${nav.rows} แถว`);
+      if (nav.overflowPx > 0) problems.push(`เมนูล้น ${nav.overflowPx}px`);
+
+      // หน้าจองค้างอยู่ที่ขั้นผลการจองจากช่วงต้นของการทดสอบ เริ่มรายการใหม่เพื่อกลับไปขั้นค้นหา
+      if (!(await page.$('#search-attendees'))) await clickButton(page, 'จองอีกรายการ', '.result-actions');
+      await replaceText(page, '#search-attendees', '16');
+      const clippedPx = await page.$eval('#search-attendees', (input) => input.scrollWidth - input.clientWidth);
+      if (clippedPx > 0) problems.push(`ช่องจำนวนคนตัดตัวเลขไป ${clippedPx}px`);
+      await run.inspect('จอ 320 px: หน้าจอง ขั้นค้นหา', { axe: false });
+
+      assert(problems.length === 0, problems.join(' ; '));
+    } finally {
+      await page.setViewport(original);
+    }
+  });
+}
+
+/** สรุปผลตรวจที่เก็บสะสมจากทุกหน้าเป็นรายการตรวจ */
+function summarizeAudits(run) {
+  const failing = (isBad, describe) => run.layoutAudits.filter(isBad).map(describe);
+  const record = (name, problems) =>
+    run.checks.push({ name, ok: problems.length === 0, detail: problems.join(' ; ') });
+
+  record(
+    'ทุกหน้าที่ตรวจ: ไม่ล้นจอแนวนอน',
+    failing((audit) => audit.overflowPx > 0, (audit) => `${audit.label} ล้น ${audit.overflowPx}px`),
+  );
+  record(
+    'ทุกหน้าที่ตรวจ: ไม่มีข้อความถูกบีบจนขึ้นบรรทัดใหม่แทบทุกตัวอักษร',
+    failing((audit) => audit.squeezedText.length > 0, (audit) => `${audit.label}: ${audit.squeezedText.join(', ')}`),
+  );
+  record(
+    'ทุกหน้าที่ตรวจ: ช่องกรอกมี label และปุ่มมีชื่อ',
+    failing(
+      (audit) => audit.unlabeledControls.length + audit.unnamedButtons.length > 0,
+      (audit) => `${audit.label}: ${[...audit.unlabeledControls, ...audit.unnamedButtons].join(', ')}`,
+    ),
+  );
+  record(
+    'ทุกหน้าที่ตรวจ: เป้าสัมผัสไม่เล็กกว่า 24×24 px (WCAG 2.5.8)',
+    failing((audit) => audit.smallTargets.length > 0, (audit) => `${audit.label}: ${audit.smallTargets.join(', ')}`),
+  );
+  record(
+    'ทุกหน้าที่ตรวจ: axe-core ไม่พบข้อบกพร่องตาม WCAG 2.x ระดับ A และ AA',
+    run.axeAudits
+      .filter((audit) => audit.violations.length > 0)
+      .map((audit) => `${audit.label}: ${audit.violations.map((violation) => `${violation.id} ×${violation.count}`).join(', ')}`),
+  );
+  record('ตลอดการทดสอบ: ไม่มี error ใน console ของเบราว์เซอร์', run.consoleErrors);
+}

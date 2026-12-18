@@ -1,93 +1,146 @@
-# ss4-bond
+# จองห้องประชุม SPACEBAR — ต้นแบบเว็บ (Hackathon Season 4)
 
+ต้นแบบเว็บจองห้องประชุมของร้าน SPACEBAR สร้างจาก requirement ที่ได้จากการสัมภาษณ์พี่แนน (เจ้าของร้าน) ใน Hackathon Season 1
+มีสองฝั่งในเว็บเดียว
 
+- **ลูกค้า** เลือกวัน เวลา และจำนวนคน ดูห้องว่าง ส่งคำขอจอง แล้วติดตามสถานะ
+- **พนักงาน** เห็นคิวที่ต้องจัดการ สถานะห้องตอนนี้ ตารางห้องรายวัน และยืนยัน เช็กอิน ยกเลิก บันทึกไม่มาตามนัด หรือปล่อยห้อง
 
-## Getting started
+เป็นต้นแบบ UX/UI ที่ทำงานได้จริงบนข้อมูลตัวอย่าง: ไม่มี backend ข้อมูลเก็บในเบราว์เซอร์ของผู้เปิด (localStorage)
+ยังไม่เชื่อมต่อ LINE และไม่มีการรับชำระเงินจริง
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+| สิ่งที่ส่ง | ที่อยู่ |
+| --- | --- |
+| Claude Artifact | https://claude.ai/artifact/Sc5cBE3buzwNYsVjKvQHVJ (สร้างจาก `dist/` ของ repo นี้ จึงเป็นเว็บชุดเดียวกัน) |
+| โค้ด | repo นี้ |
+| ผลทดสอบ desktop และมือถือ | [docs/ui-test-results.md](docs/ui-test-results.md) พร้อมภาพใน [docs/screenshots](docs/screenshots) |
+| บันทึกการทำงานกับ AI และรอบแก้ไข | [docs/ai-iteration.md](docs/ai-iteration.md) |
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+## วิธีรัน
 
-## Add your files
+ต้องมี Node.js 18 ขึ้นไป
 
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+```bash
+npm install
+npm run dev        # เปิด http://localhost:5173
+```
+
+คำสั่งอื่น
+
+| คำสั่ง | ทำอะไร |
+| --- | --- |
+| `npm run build` | ตรวจ type แล้ว build ลง `dist/` (ชุดเดียวกับที่เผยแพร่เป็น Claude Artifact) |
+| `npm test` | ทดสอบหน่วยของกติกา สถานะ ข้อมูลตัวอย่าง และ API จำลอง (Vitest) |
+| `npm run test:ui` | build แล้วเปิดเบราว์เซอร์จริงเดินตามเส้นทางใช้งานที่ขนาด desktop และมือถือ เขียนรายงานกับภาพลง `docs/` |
+| `npm run typecheck` | ตรวจ type อย่างเดียว |
+
+`npm run test:ui` ใช้ Microsoft Edge หรือ Google Chrome ที่มีในเครื่อง (ระบุเองได้ด้วยตัวแปร `BROWSER_PATH`) และต้องต่ออินเทอร์เน็ตเพื่อโหลดฟอนต์
+
+## หน้าจอ
+
+| หน้า | ที่อยู่ | ใช้ทำอะไร |
+| --- | --- | --- |
+| จองห้อง | `#book` | 3 ขั้น: เลือกวัน เวลา จำนวนคนและห้อง → กรอกข้อมูลผู้จอง → เห็นผลและสถานะ |
+| การจองของฉัน | `#my-bookings` | ดูสถานะการจองที่ส่งจากเครื่องนี้ ค้นหาด้วยรหัสกับเบอร์โทร และยกเลิกเอง |
+| พนักงาน | `#staff` | คิวที่ต้องจัดการ ห้องตอนนี้ ตารางห้องรายวัน ตารางรายการจอง และบันทึกการจองที่ลูกค้าแจ้งทาง LINE |
+| กติกาและที่มา | `#rules` | แยกสิ่งที่พี่แนนยืนยันแล้วออกจากสมมติฐาน อ่านค่าจากไฟล์ตั้งค่าตัวเดียวกับที่ระบบใช้ตรวจ |
+
+## Requirement จาก Season 1 และจุดที่นำมาใช้
+
+สิ่งที่พี่แนนยืนยันในการสัมภาษณ์มี 6 ข้อ ต้นแบบใช้ครบทุกข้อ (รายการเดียวกันแสดงในหน้า `#rules` จาก `src/domain/requirements.ts`)
+
+| รหัส | พี่แนนบอกว่า | ใช้ในต้นแบบอย่างไร |
+| --- | --- | --- |
+| R01 | ลูกค้าส่วนใหญ่ติดต่อทาง LINE OA โดยแจ้งวัน เวลา และจำนวนคน | การค้นหาห้องเริ่มจากสามค่านี้ และพนักงานบันทึกรายการที่ลูกค้าทักมาได้โดยระบุช่องทาง (LINE หรือหน้าร้าน) |
+| R02 | พนักงานหน้าร้าน 2 คน แบ่งกะเช้าและกะบ่าย คนที่เข้าเวรเป็นผู้รับจอง | หน้าพนักงานเลือกผู้ทำรายการตามกะ ทุกการกระทำเก็บผู้ทำและเวลาไว้ในประวัติของรายการ กะถัดไปจึงเห็นว่าใครทำอะไรไว้ |
+| R03 | พี่แนนเป็นเจ้าของร้าน ดูภาพรวมและตัดสินเรื่องที่พนักงานไม่แน่ใจ | พนักงานส่งรายการให้เจ้าของร้านตัดสินพร้อมเหตุผล รายการขึ้นคิว “ต้องจัดการ” และเฉพาะเจ้าของร้านที่บันทึกผลตัดสินได้ |
+| R04 | การจดผิดและข้อมูลหลุดตอนเปลี่ยนกะ เคยทำให้ยืนยันห้องเดียวกันเวลาเดียวกันให้ลูกค้าสองกลุ่ม | คำขอที่ส่งแล้วกันห้องทันที ระบบตรวจเวลาชนซ้ำตอนบันทึก และปฏิเสธการแก้ไขที่ทำจากข้อมูลซึ่งไม่ใช่ฉบับล่าสุด |
+| R05 | อยากกันจองซ้อน ลดการจดมือ และเห็นทันทีว่าห้องไหนว่าง | ลูกค้ากับพนักงานดูสถานะห้องจากข้อมูลชุดเดียวกัน มีแถบเวลารายห้อง ตารางห้องรายวัน และการ์ด “ห้องตอนนี้” |
+| R06 | ถ้าเป็นไปได้ อยากให้ลูกค้าจองทาง LINE ได้เอง | หน้าจองเองใช้บนมือถือได้ จึงเปิดจากลิงก์ใน LINE ได้ การเชื่อมต่อ LINE จริงอยู่นอกขอบเขตต้นแบบ |
+
+## สมมติฐานที่ยังรอพี่แนนยืนยัน
+
+พี่แนนขอให้ถามทีละเรื่อง และยังไม่ได้ตอบเรื่องห้อง เวลาเปิดร้าน ราคา มัดจำ การยกเลิก และการไม่มาตามนัด
+ต้นแบบต้องมีค่าเหล่านี้จึงจะตรวจกติกาได้ ค่าด้านล่างจึงเป็น **สมมติฐานของผู้ออกแบบ ไม่ใช่คำตอบของพี่แนน**
+ทุกค่าอยู่ใน `src/domain/businessRules.ts` และ `src/data/rooms.ts` แก้ที่เดียวแล้วหน้าจอ ข้อความแจ้ง และการตรวจเปลี่ยนตาม
+
+| รหัส | เรื่อง | ค่าที่ต้นแบบใช้ |
+| --- | --- | --- |
+| A01 | ห้องและราคา | 4 ห้อง: Tab (4 คน ฿200/ชม.) Shift (6 คน ฿300) Enter (10 คน ฿500) Ctrl (16 คน ฿800) |
+| A02 | เวลาเปิดร้าน | 09:00–20:00 น. |
+| A03 | วันปิด | ทุกวันจันทร์ และ 31 ธ.ค. 2569, 1 ม.ค. 2570 |
+| A04 | รอบเวลา | เวลาเริ่มต้องลงรอบทุก 30 นาที |
+| A05 | ระยะเวลาจอง | 1–4 ชั่วโมง เพิ่มทีละ 30 นาที |
+| A06 | เวลาเตรียมห้อง | เว้น 15 นาทีระหว่างสองการจองในห้องเดียวกัน |
+| A07 | การจองล่วงหน้า | ไม่เกิน 30 วัน และต้องเป็นเวลาที่ยังไม่ผ่าน |
+| A08 | มัดจำ | 50% ของราคารวม พนักงานบันทึกว่ารับแล้วตอนยืนยัน |
+| A09 | ขั้นตอนยืนยัน | คำขอจากเว็บอยู่ในสถานะรอยืนยันและกันห้องไว้ จนกว่าพนักงานจะยืนยันหรือปฏิเสธ |
+| A10 | การยกเลิก | ลูกค้ายกเลิกเองได้ก่อนเวลาเริ่ม ได้มัดจำคืนเมื่อยกเลิกล่วงหน้าอย่างน้อย 24 ชม. |
+| A11 | เช็กอินและไม่มาตามนัด | เช็กอินได้ตั้งแต่ 15 นาทีก่อนเวลาเริ่ม บันทึกไม่มาตามนัดได้เมื่อเลยเวลาเริ่ม 15 นาที และพนักงานเลือกเองว่าจะปล่อยห้องหรือไม่ |
+| A12 | ข้อมูลลูกค้า | ต้องมีชื่อและเบอร์โทร ส่วนชื่อ LINE ไม่บังคับ |
+
+## กติกาที่ระบบตรวจ
+
+กติกาเขียนเป็นฟังก์ชันล้วนใน `src/domain/bookingValidation.ts` และถูกเรียกสองจุด: ตอนผู้ใช้เลือกในฟอร์ม และอีกครั้งตอนบันทึกใน API จำลอง
+หน้าจอจึงกันไม่ให้เลือกผิดตั้งแต่ต้น ส่วนที่กันไม่ได้ (เช่น มีคนจองตัดหน้า) ถูกปฏิเสธตอนบันทึกพร้อมข้อความที่บอกวิธีแก้
+
+| กรณี | ป้องกันหรือแจ้งอย่างไร |
+| --- | --- |
+| วันปิดร้าน | ชิปวันปิดเลือกไม่ได้และบอกว่าร้านปิด ถ้าเลือกวันปิดจากปฏิทิน ได้ข้อความบอกเหตุผลใต้ช่องและยังไม่แสดงห้อง |
+| นอกเวลาเปิดร้าน | เวลาเริ่มมีให้เลือกเฉพาะในเวลาเปิด ถ้าเวลาสิ้นสุดเกินเวลาปิด แจ้งใต้ช่องระยะเวลาพร้อมวิธีแก้ |
+| ระยะเวลาไม่ถูกต้อง | เลือกได้เฉพาะ 1–4 ชม. ทีละ 30 นาที |
+| รอบเวลาไม่ถูกต้อง | เวลาเริ่มมีเฉพาะรอบ 30 นาที เวลาที่ผ่านไปแล้วของวันนี้ถูกปิด |
+| เวลาชนกับการจองอื่นหรือเวลาเตรียมห้อง | ห้องขึ้น “ไม่ว่าง” พร้อมเหตุผล และเสนอเวลาเริ่มใกล้เคียงที่ห้องนั้นว่าง |
+| จองล่วงหน้าเกินกำหนด | ปฏิทินจำกัดช่วงวัน และแจ้งวันสุดท้ายที่จองได้ |
+| วันที่ผ่านมาแล้ว | แจ้งให้เลือกวันนี้หรือวันถัดไป |
+| จำนวนคนเกินความจุ | ห้องที่เล็กเกินขึ้น “ไม่ว่าง” พร้อมเหตุผล |
+| มีคนจองตัดหน้าระหว่างกรอกฟอร์ม | ตรวจซ้ำตอนบันทึก ไม่สร้างรายการ แจ้งผู้ใช้และพากลับไปเลือกห้องหรือเวลาใหม่ |
+| พนักงานสองคนแก้รายการเดียวกัน | รายการมีเลข `revision` คนที่บันทึกจากข้อมูลเก่าได้ข้อความให้โหลดใหม่ |
+
+ช่วงเวลาเป็นแบบครึ่งเปิด `[เริ่ม, สิ้นสุด)` การจอง 10:00–11:00 กับ 11:00–12:00 จึงไม่ชนกันโดยตัวมันเอง แต่ยังต้องเว้นเวลาเตรียมห้องตาม A06
+
+## สถานะการจอง
+
+`รอยืนยัน → ยืนยันแล้ว → เช็กอินแล้ว → เสร็จสิ้น` และปิดด้วย `ยกเลิกแล้ว` หรือ `ไม่มาตามนัด` ได้
+
+- การ “กันห้อง” (`blocksAvailability`) แยกจากสถานะ การบันทึกไม่มาตามนัดจึงไม่ปล่อยห้องเอง พนักงานต้องเลือกปล่อย
+- รายการไม่มาตามนัดที่ยังกันห้องไว้และยังเหลือเวลา ยังเช็กอินได้ (ลูกค้ามาสาย) หรือกด “ปล่อยห้อง” ภายหลังได้
+- ทุกการเปลี่ยนสถานะเขียนประวัติ: ใคร ทำอะไร เมื่อไร พร้อมเหตุผล
+
+## โครงสร้างโค้ด
 
 ```
-cd existing_repo
-git remote add origin https://gitlab.azt3k.com/crazysprout/hackathon/ss4-bond.git
-git branch -M main
-git push -uf origin main
+src/
+  domain/      กติกาและตรรกะล้วน ไม่แตะ React หรือเบราว์เซอร์ (เวลา ราคา การตรวจ สถานะ คิวพนักงาน) + ชุดทดสอบ
+  data/        ข้อมูลตัวอย่าง: ห้อง ผู้ทำรายการ รายการจองตั้งต้น
+  services/    ที่เก็บข้อมูล (localStorage) และ API จำลองแบบ async ที่ตรวจกติกาซ้ำและจำลองความล่าช้า
+  state/       provider และ hook ที่เชื่อมข้อมูลเข้ากับหน้าจอ (รายการจอง เวลาร้าน ผลค้นหาห้อง แจ้งเตือน)
+  components/  ชิ้นส่วน UI ที่ใช้ร่วมกัน (ปุ่ม ช่องกรอก หน้าต่าง ป้ายสถานะ แถบเวลา)
+  features/    หน้าจอแยกตามผู้ใช้: customer, staff, rules, shell
+  styles/      CSS แยกตามชั้น: tokens, base, components, customer, staff, shell
+  platform/    ส่วนเชื่อมกับ Claude Artifact (เก็บแบบร่างระหว่างอัปเดตหน้า และส่งออกรายการให้ครบทุกแถว)
+scripts/       ชุดทดสอบหน้าจอบนเบราว์เซอร์จริง
+docs/          ผลทดสอบ ภาพหน้าจอ และบันทึกการทำงานกับ AI
 ```
 
-## Integrate with your tools
+หน้าจอไม่ตรวจกติกาเอง ทุกหน้าถาม `domain/` ผ่าน hook ใน `state/` ลูกค้ากับพนักงานจึงเห็นผลตรงกันเสมอ
 
-* [Set up project integrations](https://gitlab.azt3k.com/crazysprout/hackathon/ss4-bond/-/settings/integrations)
+## เครื่องมือทดสอบต้นแบบ
 
-## Collaborate with your team
+ท้ายทุกหน้ามี “เครื่องมือทดสอบต้นแบบ” ไว้ให้ผู้ตรวจลองสถานะที่ปกติต้องรอเวลา
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+- **เวลาร้านจำลอง** ตั้งวันและเวลาเองเพื่อลองเช็กอิน ไม่มาตามนัด หรือวันปิดร้าน (เมื่อรันจาก repo ตั้งจากที่อยู่ได้ด้วย `?demoNow=2026-12-19T14:50` ส่วนใน Claude Artifact ให้ตั้งจากเครื่องมือนี้)
+- **ให้คำขอถัดไปล้มเหลว** ดูข้อความผิดพลาดและการลองใหม่
+- **มีลูกค้าอีกรายจองตัดหน้า** ดูการกันจองซ้อนตอนบันทึก
+- **โหลดรายการจองใหม่** ใช้คู่กับข้อแรกเพื่อดูสถานะโหลดไม่สำเร็จ
+- **ล้างข้อมูลและเริ่มใหม่** สร้างรายการตัวอย่างชุดใหม่ตามเวลาร้านตอนนั้น
 
-## Test and Deploy
+รายการตัวอย่างสร้างรอบ “วันนี้” ของเวลาร้าน จึงมีทั้งรายการค้างจากเมื่อวาน รายการที่ถึงเวลาเช็กอิน และคำขอใหม่ให้ลองทุกครั้งที่เปิด
 
-Use the built-in continuous integration in GitLab.
+## ข้อจำกัดของต้นแบบ
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
-
-***
-
-# Editing this README
-
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
-
-## Suggestions for a good README
-
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
-
-## Name
-Choose a self-explaining name for your project.
-
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
-
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
-
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
-
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
-
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
-
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
-
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
-
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
-
-## License
-For open source projects, say how it is licensed.
-
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+- ข้อมูลอยู่ในเบราว์เซอร์ของแต่ละคน เครื่องอื่นไม่เห็นรายการเดียวกัน ระบบจริงต้องมีฐานข้อมูลกลาง
+- ไม่มีการเข้าสู่ระบบ การเลือก “ผู้ทำรายการ” เป็นสวิตช์สำหรับสาธิตบทบาท ไม่ใช่การยืนยันตัวตน
+- ไม่ส่งข้อความ LINE ไม่รับชำระเงิน และไม่คืนเงินจริง มัดจำเป็นเพียงการบันทึกของพนักงาน
+- เวลาทั้งหมดเป็นเวลาไทย (UTC+7)
+- ค่ากติกา A01–A12 ต้องยืนยันกับพี่แนนก่อนนำไปใช้จริง
