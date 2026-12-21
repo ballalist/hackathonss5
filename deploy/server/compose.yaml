@@ -1,0 +1,47 @@
+# ระบบบนเครื่อง host: เว็บ (nginx) + ตัวเชื่อม Cloudflare Tunnel
+# ค่าที่ต่างกันในแต่ละเครื่องอยู่ในไฟล์ .env ข้างไฟล์นี้ (ดู .env.example)
+# ไม่มี service ไหนเปิด port ออกนอกเครื่อง: ผู้ใช้เข้าทาง Cloudflare แล้ววิ่งผ่าน tunnel ที่ cloudflared ต่อออกไปเอง
+
+name: ss4-bond
+
+services:
+  web:
+    image: ${WEB_IMAGE:?ตั้งค่า WEB_IMAGE ในไฟล์ .env}
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - edge
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.2
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      # ความลับ: อ่านจาก .env เท่านั้น ห้ามเขียนค่าจริงลงไฟล์นี้
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?ตั้งค่า TUNNEL_TOKEN ในไฟล์ .env}
+    depends_on:
+      web:
+        condition: service_healthy
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - edge
+    logging: *logging
+
+networks:
+  edge:
+    driver: bridge

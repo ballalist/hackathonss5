@@ -10,7 +10,9 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:ui": "npm run build && node scripts/ui-smoke.mjs"
+    "test:ui": "npm run build && node scripts/ui-smoke.mjs",
+    "test:ui:deployed": "node scripts/ui-smoke.mjs",
+    "check:deploy": "node scripts/postdeploy-check.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",

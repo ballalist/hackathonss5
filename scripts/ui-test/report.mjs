@@ -62,18 +62,40 @@ function screenshotRows(runs) {
   ]);
 }
 
-export function buildReport({ runs, browserVersion, scenario, generatedAt }) {
+/** หัวรายงานของแต่ละเป้าหมาย: ไฟล์ที่ build ในเครื่อง หรือเว็บที่ขึ้นระบบแล้ว */
+function targetLines(target) {
+  if (target.kind === 'deployed') {
+    const version = target.version
+      ? `version ${target.version.version} · commit ${target.version.commit} · build ${target.version.builtAt}`
+      : 'อ่าน version.json ไม่ได้';
+    return {
+      title: '# ผลทดสอบหน้าจอบนเว็บที่ขึ้นระบบแล้ว',
+      source:
+        'ไฟล์นี้สร้างโดย `npm run test:ui:deployed` (scripts/ui-smoke.mjs) อย่าแก้ด้วยมือ รันใหม่แล้วไฟล์และภาพจะถูกเขียนทับ',
+      subject: [`- ทดสอบกับเว็บจริง: ${target.url}`, `- รุ่นที่ขึ้นอยู่ตอนทดสอบ: ${version}`],
+    };
+  }
+  return {
+    title: '# ผลทดสอบหน้าจอบนเบราว์เซอร์จริง',
+    source:
+      'ไฟล์นี้สร้างโดย `npm run test:ui` (scripts/ui-smoke.mjs) อย่าแก้ด้วยมือ รันใหม่แล้วไฟล์และภาพจะถูกเขียนทับ',
+    subject: ['- ทดสอบกับไฟล์ที่ build แล้วใน `dist/` ซึ่งเป็นชุดเดียวกับที่เผยแพร่เป็น Claude Artifact'],
+  };
+}
+
+export function buildReport({ runs, browserVersion, scenario, generatedAt, target = { kind: 'local' } }) {
   const viewportLabels = runs.map((run) => run.viewport.label);
   const violationLines = axeDetails(runs);
+  const { title, source, subject } = targetLines(target);
 
   return [
-    '# ผลทดสอบหน้าจอบนเบราว์เซอร์จริง',
+    title,
     '',
-    'ไฟล์นี้สร้างโดย `npm run test:ui` (scripts/ui-smoke.mjs) อย่าแก้ด้วยมือ รันใหม่แล้วไฟล์และภาพจะถูกเขียนทับ',
+    source,
     '',
     `- รันเมื่อ: ${generatedAt}`,
     `- เบราว์เซอร์: ${browserVersion} (headless)`,
-    `- ทดสอบกับไฟล์ที่ build แล้วใน \`dist/\` ซึ่งเป็นชุดเดียวกับที่เผยแพร่เป็น Claude Artifact`,
+    ...subject,
     `- เวลาร้านจำลอง: ${scenario.demoNow.replace('T', ' ')} น. (วันเสาร์ ร้านเปิด) ข้อมูลเริ่มจากรายการตัวอย่างชุดใหม่ทุกรอบ`,
     '',
     '## สรุป',

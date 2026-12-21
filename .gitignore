@@ -5,3 +5,8 @@ dist/
 .claude/
 .vite/
 test-output/
+
+# ค่าตั้งของแต่ละเครื่องและค่าลับ: เก็บเฉพาะไฟล์ตัวอย่าง
+.env
+.env.*
+!.env.example

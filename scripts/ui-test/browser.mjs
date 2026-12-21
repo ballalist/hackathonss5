@@ -12,10 +12,11 @@ const SELECT_ALL_MODIFIER = process.platform === 'darwin' ? 'Meta' : 'Control';
 /** เวลารอสูงสุดของแต่ละขั้น คำขอจำลองใช้เวลาราวครึ่งวินาที */
 export const WAIT = { timeout: 8000 };
 
+// เลือก Chrome ก่อน เพราะเป็นเบราว์เซอร์เดียวกับที่ CI ใช้ทดสอบ
 const BROWSER_CANDIDATES = [
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
   'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
-  'C:/Program Files/Google/Chrome/Application/chrome.exe',
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
   '/usr/bin/google-chrome',
@@ -24,7 +25,7 @@ const BROWSER_CANDIDATES = [
   '/usr/bin/microsoft-edge',
 ];
 
-/** หา Edge หรือ Chrome ที่ติดตั้งในเครื่อง ระบุเองได้ด้วยตัวแปร BROWSER_PATH */
+/** หา Chrome หรือ Edge ที่ติดตั้งในเครื่อง ระบุเองได้ด้วยตัวแปร BROWSER_PATH */
 export function findBrowser() {
   const found = [process.env.BROWSER_PATH, ...BROWSER_CANDIDATES].find(
     (candidate) => candidate && existsSync(candidate),
@@ -245,6 +246,9 @@ export async function runAxe(page) {
   return page.evaluate(async () => {
     const { violations } = await window.axe.run(document, {
       runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
+      // ไม่ให้ axe ดาวน์โหลด stylesheet ของ Google Fonts มาอ่านเอง: ไม่มีกฎในชุดนี้ที่ใช้
+      // และ CSP ของเว็บจริงจะบล็อกคำขอนั้น จนขึ้นเป็น error ใน console ที่ไม่ได้มาจากเว็บ
+      preload: { assets: ['media'] },
     });
     return violations.map((violation) => ({
       id: violation.id,

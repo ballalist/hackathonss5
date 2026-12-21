@@ -1,0 +1,13 @@
+[Unit]
+Description=SPACEBAR web: pull the latest release and switch the container if it changed
+Documentation=https://github.com/ballalist/hackathonss5/blob/develop/docs/deployment.md
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+# docker reads the registry login saved by "sudo docker login" from /root/.docker
+Environment=HOME=/root
+WorkingDirectory=/opt/ss4-bond
+ExecStart=/opt/ss4-bond/update.sh

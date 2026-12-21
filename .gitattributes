@@ -1,0 +1,6 @@
+# ไฟล์ที่ไปรันบน Linux ต้องขึ้นบรรทัดใหม่แบบ LF เสมอ แม้ checkout บน Windows
+# (สคริปต์ที่มี CRLF จะรันบนเครื่อง host ไม่ได้)
+*.sh text eol=lf
+Dockerfile text eol=lf
+deploy/** text eol=lf
+.github/workflows/*.yml text eol=lf

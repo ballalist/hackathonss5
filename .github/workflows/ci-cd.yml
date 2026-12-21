@@ -1,0 +1,167 @@
+# ตรวจโค้ด → สร้างและเผยแพร่ release → ขึ้นระบบและตรวจเว็บจริง
+# คำอธิบายแต่ละขั้นและวิธีตั้งค่าเครื่อง host อยู่ที่ docs/deployment.md
+name: CI/CD
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    name: ตรวจโค้ดและทดสอบ
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: ติดตั้ง dependency ตาม package-lock.json
+        run: npm ci
+
+      - name: ตรวจ type ของ TypeScript
+        run: npm run typecheck
+
+      - name: รัน unit test ของกติกาการจอง
+        run: npm test
+
+      - name: Build เว็บ
+        run: npm run build
+
+      - name: ทดสอบการจองและหน้าพนักงานบนเบราว์เซอร์จริง (desktop และมือถือ)
+        run: node scripts/ui-smoke.mjs
+
+      - name: เก็บรายงานและภาพหน้าจอของการทดสอบ
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-test-results
+          path: |
+            docs/ui-test-results.md
+            docs/screenshots/
+            test-output/
+          retention-days: 14
+
+  release:
+    name: สร้าง image และเผยแพร่ release
+    needs: verify
+    # เผยแพร่เฉพาะ commit บน branch หลักของ repo ไม่เผยแพร่จาก pull request หรือ branch อื่น
+    if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    env:
+      CONTAINER: web-under-test
+      LOCAL_URL: http://127.0.0.1:8080
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: ติดตั้ง dependency ของชุดทดสอบ
+        run: npm ci
+
+      - name: ตั้งชื่อ image (GitHub Container Registry รับเฉพาะตัวพิมพ์เล็ก)
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+
+      - name: Build image
+        run: |
+          docker build \
+            --build-arg APP_VERSION="${GITHUB_REF_NAME}.${GITHUB_RUN_NUMBER}" \
+            --build-arg APP_COMMIT="${GITHUB_SHA}" \
+            --build-arg APP_BUILT_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            --tag "${IMAGE}:${GITHUB_SHA}" \
+            --tag "${IMAGE}:stable" \
+            .
+
+      - name: รัน container จาก image นี้ด้วยข้อจำกัดชุดเดียวกับบนเครื่อง host
+        run: |
+          docker run --detach --name "$CONTAINER" \
+            --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
+            --publish 127.0.0.1:8080:8080 \
+            "${IMAGE}:${GITHUB_SHA}"
+
+      - name: ตรวจ container ด้วยคำขอ HTTP (หน้าเว็บ รุ่น และ header ความปลอดภัย)
+        run: node scripts/postdeploy-check.mjs --url "$LOCAL_URL" --expect-commit "$GITHUB_SHA" --wait 30
+
+      - name: ทดสอบการจองและหน้าพนักงานกับ container นี้
+        run: node scripts/ui-smoke.mjs --url "$LOCAL_URL"
+
+      - name: แสดง log ของ container เมื่อมีขั้นตอนไม่ผ่าน
+        if: ${{ failure() }}
+        run: docker logs "$CONTAINER"
+
+      - name: เข้าสู่ระบบ GitHub Container Registry
+        run: echo "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: เผยแพร่ image (tag ตาม commit และ tag stable ที่เครื่อง host ติดตาม)
+        run: |
+          docker push "${IMAGE}:${GITHUB_SHA}"
+          docker push "${IMAGE}:stable"
+
+  deploy:
+    name: ขึ้นระบบและตรวจเว็บจริง
+    needs: release
+    # เครื่อง host ดึง image tag stable ไปรันเองทุก 1 นาที (deploy/server/update.sh)
+    # งานนี้รอจนเว็บจริงรายงานว่าเป็น commit นี้ แล้วทดสอบเว็บจริงซ้ำทั้งชุด
+    # งานนี้ถูกข้ามจนกว่าจะตั้งตัวแปร SITE_URL ของ repo: Settings > Secrets and variables > Actions > Variables
+    if: vars.SITE_URL != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      SITE_URL: ${{ vars.SITE_URL }}
+      HTTP_REPORT: docs/postdeploy/http-check-results.md
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: ติดตั้ง dependency ของชุดทดสอบ
+        run: npm ci
+
+      - name: รอให้เว็บจริงขึ้น commit นี้ แล้วตรวจด้วยคำขอ HTTP
+        run: |
+          node scripts/postdeploy-check.mjs --url "$SITE_URL" --expect-commit "$GITHUB_SHA" \
+            --wait 300 --report "$HTTP_REPORT"
+
+      - name: ทดสอบการจองและหน้าพนักงานบนเว็บจริง (desktop และมือถือ)
+        run: node scripts/ui-smoke.mjs --url "$SITE_URL"
+
+      - name: แสดงผลตรวจในหน้าสรุปของ run
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -f "$HTTP_REPORT" ]; then cat "$HTTP_REPORT" >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: เก็บผลตรวจหลังขึ้นระบบ
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: postdeploy-results
+          path: |
+            docs/postdeploy/
+            test-output/
+          retention-days: 30

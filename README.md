@@ -33,8 +33,23 @@ npm run dev        # เปิด http://localhost:5173
 | `npm test` | ทดสอบหน่วยของกติกา สถานะ ข้อมูลตัวอย่าง และ API จำลอง (Vitest) |
 | `npm run test:ui` | build แล้วเปิดเบราว์เซอร์จริงเดินตามเส้นทางใช้งานที่ขนาด desktop และมือถือ เขียนรายงานกับภาพลง `docs/` |
 | `npm run typecheck` | ตรวจ type อย่างเดียว |
+| `npm run check:deploy -- --url <ที่อยู่เว็บ>` | ตรวจเว็บที่ขึ้นระบบแล้วด้วยคำขอ HTTP (หน้าเว็บ รุ่นที่ขึ้นอยู่ HTTPS และ header ความปลอดภัย) |
+| `npm run test:ui:deployed -- --url <ที่อยู่เว็บ>` | รันชุดทดสอบหน้าจอชุดเดียวกันกับเว็บที่ขึ้นระบบแล้ว เขียนผลลง `docs/postdeploy/` |
 
-`npm run test:ui` ใช้ Microsoft Edge หรือ Google Chrome ที่มีในเครื่อง (ระบุเองได้ด้วยตัวแปร `BROWSER_PATH`) และต้องต่ออินเทอร์เน็ตเพื่อโหลดฟอนต์
+ชุดทดสอบหน้าจอใช้ Google Chrome หรือ Microsoft Edge ที่มีในเครื่อง (ระบุเองได้ด้วยตัวแปร `BROWSER_PATH`) และต้องต่ออินเทอร์เน็ตเพื่อโหลดฟอนต์
+
+## ขึ้นระบบ (deploy)
+
+เว็บนี้ขึ้นให้เปิดจากอินเทอร์เน็ตได้ด้วย Docker (nginx) บนเครื่อง free tier หลัง Cloudflare Tunnel และมี GitHub Actions ตรวจโค้ด สร้าง release แล้วตรวจเว็บจริงให้ทุกครั้งที่ push
+
+ขั้นตอนตั้งค่าครั้งแรก ตัวแปร environment คำสั่ง start/restart/ย้อนรุ่น port ที่ใช้ และวิธีตรวจหลังขึ้นระบบ อยู่ที่ [docs/deployment.md](docs/deployment.md)
+
+ลอง image ในเครื่อง (ต้องมี Docker)
+
+```bash
+docker build --tag spacebar-web .
+docker run --rm --publish 127.0.0.1:8080:8080 spacebar-web    # เปิด http://127.0.0.1:8080
+```
 
 ## หน้าจอ
 
@@ -119,8 +134,11 @@ src/
   features/    หน้าจอแยกตามผู้ใช้: customer, staff, rules, shell
   styles/      CSS แยกตามชั้น: tokens, base, components, customer, staff, shell
   platform/    ส่วนเชื่อมกับ Claude Artifact (เก็บแบบร่างระหว่างอัปเดตหน้า และส่งออกรายการให้ครบทุกแถว)
-scripts/       ชุดทดสอบหน้าจอบนเบราว์เซอร์จริง
-docs/          ผลทดสอบ ภาพหน้าจอ และบันทึกการทำงานกับ AI
+scripts/       ชุดทดสอบหน้าจอบนเบราว์เซอร์จริง และตัวตรวจเว็บหลังขึ้นระบบ
+docs/          ผลทดสอบ ภาพหน้าจอ บันทึกการทำงานกับ AI และคู่มือขึ้นระบบ
+deploy/        config ของ nginx และไฟล์สำหรับเครื่อง host (compose สคริปต์อัปเดต systemd timer)
+Dockerfile     build เว็บแล้วใส่ใน image ของ nginx
+.github/       workflow CI/CD ของ GitHub Actions
 ```
 
 หน้าจอไม่ตรวจกติกาเอง ทุกหน้าถาม `domain/` ผ่าน hook ใน `state/` ลูกค้ากับพนักงานจึงเห็นผลตรงกันเสมอ
