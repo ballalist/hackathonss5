@@ -19,7 +19,7 @@ const POLL_INTERVAL_MS = 5_000;
 const REDIRECT_STATUSES = [301, 302, 307, 308];
 const STATUS_LABEL = { pass: '✓ ผ่าน', fail: '✗ ไม่ผ่าน', skip: '– ข้าม' };
 
-/** รายการตรวจที่ไม่เกี่ยวกับเป้าหมายนี้ (เช่น ตรวจ HTTPS กับ container ในเครื่อง) */
+/** รายการตรวจที่ไม่เกี่ยวกับเป้าหมายนี้ (เช่น ตรวจ HTTPS กับตัวจำลองในเครื่อง) */
 class Skip extends Error {}
 
 function readOptions(argv, env) {
@@ -139,9 +139,12 @@ async function runChecks({ base, expectCommit }) {
     },
   );
 
-  await check('จุดตรวจความพร้อมของ container ตอบ ok (/healthz)', async () => {
-    const health = await request(new URL('healthz', base));
-    expect(health.status === 200 && health.body.trim() === 'ok', `ตอบ HTTP ${health.status} "${health.body.trim().slice(0, 40)}"`);
+  await check('ข้อมูลรุ่นไม่ถูกเก็บ cache ขั้นตรวจจึงเห็นรุ่นที่ขึ้นอยู่จริง', async () => {
+    const { status, headers } = await request(new URL('version.json', base));
+    const cache = headers.get('cache-control') ?? '';
+    expect(status === 200, `version.json ตอบ HTTP ${status}`);
+    expect(/no-store/.test(cache), `cache-control: "${cache}"`);
+    return `cache-control: ${cache}`;
   });
 
   await check('เส้นทางที่ไม่มีอยู่ตอบ 404 ไม่ส่งหน้าอื่นมาแทน', async () => {
@@ -150,7 +153,7 @@ async function runChecks({ base, expectCommit }) {
   });
 
   await check('เข้าด้วย http:// แล้วถูกส่งต่อไป https://', async () => {
-    if (base.protocol !== 'https:') throw new Skip('เป้าหมายไม่ใช่ HTTPS (ใช้ตอนทดสอบ container ในเครื่อง)');
+    if (base.protocol !== 'https:') throw new Skip('เป้าหมายไม่ใช่ HTTPS (ใช้ตอนทดสอบกับตัวจำลองในเครื่อง)');
     const plain = await request(`http://${base.host}${base.pathname}`);
     const location = plain.headers.get('location') ?? '';
     expect(REDIRECT_STATUSES.includes(plain.status), `http:// ตอบ HTTP ${plain.status} ไม่ได้ส่งต่อ`);

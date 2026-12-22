@@ -10,3 +10,6 @@ test-output/
 .env
 .env.*
 !.env.example
+
+# แคชของ Firebase CLI ตอน deploy จากเครื่อง
+.firebase/

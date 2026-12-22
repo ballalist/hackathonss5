@@ -1,5 +1,5 @@
-# ตรวจโค้ด → สร้างและเผยแพร่ release → ขึ้นระบบและตรวจเว็บจริง
-# คำอธิบายแต่ละขั้นและวิธีตั้งค่าเครื่อง host อยู่ที่ docs/deployment.md
+# ตรวจโค้ดและ build ครั้งเดียว → ขึ้นไฟล์ชุดนั้นไป Firebase Hosting → ตรวจเว็บจริง
+# คำอธิบายแต่ละขั้นและวิธีตั้งค่าอยู่ที่ docs/deployment.md
 name: CI/CD
 
 on:
@@ -15,11 +15,18 @@ concurrency:
   group: ci-cd-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  # รุ่นของ Firebase CLI ที่ใช้ทั้งกับตัวจำลองและขั้นขึ้นระบบ
+  FIREBASE_TOOLS_VERSION: 16.0.1
+
 jobs:
   verify:
-    name: ตรวจโค้ดและทดสอบ
+    name: ตรวจโค้ด ทดสอบ และ build
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
+    env:
+      # ที่อยู่ของตัวจำลอง Firebase Hosting ตามค่า emulators ใน firebase.json
+      EMULATOR_URL: http://127.0.0.1:5000
     steps:
       - uses: actions/checkout@v7
 
@@ -37,11 +44,28 @@ jobs:
       - name: รัน unit test ของกติกาการจอง
         run: npm test
 
-      - name: Build เว็บ
+      - name: Build เว็บพร้อมข้อมูลรุ่นของ commit นี้
         run: npm run build
+        env:
+          APP_VERSION: ${{ github.ref_name }}.${{ github.run_number }}
+          APP_COMMIT: ${{ github.sha }}
+
+      - name: เปิดตัวจำลอง Firebase Hosting ด้วย firebase.json ของ repo
+        # ใช้โปรเจกต์ตัวอย่าง (ชื่อขึ้นต้นด้วย demo-) จึงไม่ต้องเข้าสู่ระบบและไม่แตะโปรเจกต์จริง
+        run: |
+          nohup npx --yes "firebase-tools@${FIREBASE_TOOLS_VERSION}" emulators:start \
+            --only hosting --project demo-ss4-bond > "$RUNNER_TEMP/hosting-emulator.log" 2>&1 &
+
+      - name: ตรวจด้วยคำขอ HTTP (หน้าเว็บ รุ่น cache และ header ความปลอดภัย)
+        run: node scripts/postdeploy-check.mjs --url "$EMULATOR_URL" --expect-commit "$GITHUB_SHA" --wait 180
 
       - name: ทดสอบการจองและหน้าพนักงานบนเบราว์เซอร์จริง (desktop และมือถือ)
-        run: node scripts/ui-smoke.mjs
+        # เปิดผ่านตัวจำลอง หน้าเว็บจึงอยู่ใต้ header ชุดเดียวกับเว็บจริง รวมถึง CSP
+        run: node scripts/ui-smoke.mjs --url "$EMULATOR_URL"
+
+      - name: แสดง log ของตัวจำลองเมื่อมีขั้นตอนไม่ผ่าน
+        if: ${{ failure() }}
+        run: cat "$RUNNER_TEMP/hosting-emulator.log" || true
 
       - name: เก็บรายงานและภาพหน้าจอของการทดสอบ
         if: ${{ !cancelled() }}
@@ -49,90 +73,40 @@ jobs:
         with:
           name: ui-test-results
           path: |
-            docs/ui-test-results.md
-            docs/screenshots/
+            docs/postdeploy/
             test-output/
           retention-days: 14
 
-  release:
-    name: สร้าง image และเผยแพร่ release
+      - name: เก็บไฟล์เว็บชุดที่ผ่านการตรวจแล้วไว้ให้ขั้นขึ้นระบบ
+        uses: actions/upload-artifact@v7
+        with:
+          name: site
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
+  deploy:
+    name: ขึ้น Firebase Hosting และตรวจเว็บจริง
     needs: verify
-    # เผยแพร่เฉพาะ commit บน branch หลักของ repo ไม่เผยแพร่จาก pull request หรือ branch อื่น
-    if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch
+    # ขึ้นระบบเฉพาะ commit บน branch หลักของ repo ไม่ขึ้นจาก pull request หรือ branch อื่น
+    # งานนี้ถูกข้ามจนกว่าจะตั้งตัวแปรของ repo: Settings > Secrets and variables > Actions > Variables
+    if: >-
+      github.event_name != 'pull_request'
+      && github.ref_name == github.event.repository.default_branch
+      && vars.FIREBASE_PROJECT_ID != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       contents: read
-      packages: write
+      # ขอ token อายุสั้นของ GitHub ไปแลกสิทธิ์กับ Google Cloud จึงไม่ต้องเก็บ key ไว้ที่ไหน
+      id-token: write
     env:
-      CONTAINER: web-under-test
-      LOCAL_URL: http://127.0.0.1:8080
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: ติดตั้ง dependency ของชุดทดสอบ
-        run: npm ci
-
-      - name: ตั้งชื่อ image (GitHub Container Registry รับเฉพาะตัวพิมพ์เล็ก)
-        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
-
-      - name: Build image
-        run: |
-          docker build \
-            --build-arg APP_VERSION="${GITHUB_REF_NAME}.${GITHUB_RUN_NUMBER}" \
-            --build-arg APP_COMMIT="${GITHUB_SHA}" \
-            --build-arg APP_BUILT_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
-            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
-            --tag "${IMAGE}:${GITHUB_SHA}" \
-            --tag "${IMAGE}:stable" \
-            .
-
-      - name: รัน container จาก image นี้ด้วยข้อจำกัดชุดเดียวกับบนเครื่อง host
-        run: |
-          docker run --detach --name "$CONTAINER" \
-            --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
-            --publish 127.0.0.1:8080:8080 \
-            "${IMAGE}:${GITHUB_SHA}"
-
-      - name: ตรวจ container ด้วยคำขอ HTTP (หน้าเว็บ รุ่น และ header ความปลอดภัย)
-        run: node scripts/postdeploy-check.mjs --url "$LOCAL_URL" --expect-commit "$GITHUB_SHA" --wait 30
-
-      - name: ทดสอบการจองและหน้าพนักงานกับ container นี้
-        run: node scripts/ui-smoke.mjs --url "$LOCAL_URL"
-
-      - name: แสดง log ของ container เมื่อมีขั้นตอนไม่ผ่าน
-        if: ${{ failure() }}
-        run: docker logs "$CONTAINER"
-
-      - name: เข้าสู่ระบบ GitHub Container Registry
-        run: echo "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: เผยแพร่ image (tag ตาม commit และ tag stable ที่เครื่อง host ติดตาม)
-        run: |
-          docker push "${IMAGE}:${GITHUB_SHA}"
-          docker push "${IMAGE}:stable"
-
-  deploy:
-    name: ขึ้นระบบและตรวจเว็บจริง
-    needs: release
-    # เครื่อง host ดึง image tag stable ไปรันเองทุก 1 นาที (deploy/server/update.sh)
-    # งานนี้รอจนเว็บจริงรายงานว่าเป็น commit นี้ แล้วทดสอบเว็บจริงซ้ำทั้งชุด
-    # งานนี้ถูกข้ามจนกว่าจะตั้งตัวแปร SITE_URL ของ repo: Settings > Secrets and variables > Actions > Variables
-    if: vars.SITE_URL != ''
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    env:
-      SITE_URL: ${{ vars.SITE_URL }}
+      FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+      # ตั้งตัวแปร SITE_URL เมื่อใช้โดเมนของตัวเอง ไม่ตั้ง = ตรวจที่อยู่ที่ Firebase ให้มา
+      SITE_URL: ${{ vars.SITE_URL || format('https://{0}.web.app', vars.FIREBASE_PROJECT_ID) }}
       HTTP_REPORT: docs/postdeploy/http-check-results.md
     steps:
+      # ต้อง checkout ก่อนขั้นยืนยันตัว เพราะขั้นนั้นเขียนไฟล์สิทธิ์ชั่วคราวลงในโฟลเดอร์งาน
       - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v7
@@ -142,6 +116,24 @@ jobs:
 
       - name: ติดตั้ง dependency ของชุดทดสอบ
         run: npm ci
+
+      - name: รับไฟล์เว็บชุดที่ผ่านการตรวจแล้ว (ไม่ build ซ้ำ)
+        uses: actions/download-artifact@v8
+        with:
+          name: site
+          path: dist
+
+      - name: ยืนยันตัวกับ Google Cloud ด้วย Workload Identity Federation
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - name: ขึ้นไฟล์ชุดนี้เป็น release ใหม่ของ Firebase Hosting
+        run: |
+          npx --yes "firebase-tools@${FIREBASE_TOOLS_VERSION}" deploy --only hosting \
+            --project "$FIREBASE_PROJECT_ID" --non-interactive \
+            --message "${GITHUB_REF_NAME}.${GITHUB_RUN_NUMBER} commit ${GITHUB_SHA::7}"
 
       - name: รอให้เว็บจริงขึ้น commit นี้ แล้วตรวจด้วยคำขอ HTTP
         run: |
