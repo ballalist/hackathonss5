@@ -11,16 +11,31 @@
 .staff-head__controls {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--space-3);
   width: 100%;
 }
 
-.staff-head__controls .field {
-  flex: 1 1 100%;
+/* ผู้ที่เข้าสู่ระบบอยู่: จอแคบอยู่แถวเดียวกับปุ่มออกจากระบบ ส่วนปุ่มบันทึกการจองใหม่ลงไปเต็มแถวถัดไป */
+.staff-account {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.35;
 }
 
-.staff-head__controls .btn {
+.staff-account__label {
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.staff-account__name {
+  font-weight: 600;
+}
+
+.staff-head__create {
   width: 100%;
 }
 
@@ -29,17 +44,34 @@
     width: auto;
   }
 
-  /* กำหนดความกว้างตรง ๆ: ถ้าใช้ flex-basis กล่องนอกจะคำนวณความกว้างรวมจากเนื้อหา แล้วปุ่มตกบรรทัด */
-  .staff-head__controls .field {
+  .staff-account {
     flex: none;
-    width: 280px;
+    margin-right: var(--space-2);
+    text-align: right;
   }
 
-  /* ให้ปุ่มอยู่ระดับเดียวกับช่องเลือก (สูงเท่าป้ายชื่อช่องและระยะห่าง) */
-  .staff-head__controls .btn {
+  .staff-head__create {
     width: auto;
-    margin-top: 30px;
   }
+}
+
+/* ---------- เข้าสู่ระบบ ---------- */
+
+.staff-login {
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+}
+
+.staff-login__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.staff-login__note {
+  color: var(--ink-soft);
+  font-size: 0.9375rem;
 }
 
 /* ---------- คิวงาน ---------- */

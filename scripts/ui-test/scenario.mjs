@@ -1,5 +1,6 @@
 /**
- * เส้นทางใช้งานที่ชุดทดสอบเดินตาม: ลูกค้าค้นหาและจองห้อง → พนักงานจัดการรายการ → ลูกค้าเห็นผล
+ * เส้นทางใช้งานที่ชุดทดสอบเดินตาม:
+ * ลูกค้าค้นหาและจองห้อง → พนักงานเข้าสู่ระบบแล้วจัดการรายการ → เจ้าของร้านเข้าสู่ระบบแล้วตัดสิน → ลูกค้าเห็นผล
  * ใช้ชุดเดียวกันทั้งขนาด desktop และมือถือ
  */
 import {
@@ -44,6 +45,16 @@ const SEED = {
   lookup: { code: 'SB-D1B1', phone: '0800000122' },
 };
 
+/**
+ * บัญชีสาธิตของหน้าพนักงานที่ชุดทดสอบใช้ ค่าเดียวกับ src/data/staffAccounts.ts และตารางใน README
+ * (ชุดทดสอบเป็น JavaScript ที่รันนอก Vite จึงนำเข้าไฟล์ TypeScript นั้นตรง ๆ ไม่ได้ ถ้าค่าไม่ตรงกัน ขั้นเข้าสู่ระบบจะไม่ผ่าน)
+ * เวลาร้านจำลอง 14:50 น. อยู่ในกะบ่าย
+ */
+const ACCOUNTS = {
+  afternoon: { username: 'afternoon', password: 'demo-afternoon', name: 'พนักงานกะบ่าย' },
+  owner: { username: 'owner', password: 'demo-owner', name: 'พี่แนน (เจ้าของร้าน)' },
+};
+
 /** ข้อมูลสมมติที่กรอกระหว่างทดสอบ */
 const WEB_CUSTOMER = { name: 'คุณทดสอบ ระบบ', phone: '0811112222', note: 'ขอจอโปรเจกเตอร์' };
 const LINE_CUSTOMER = { name: 'คุณไลน์ ทดสอบ', phone: '0822223333', lineName: 'line.test' };
@@ -52,6 +63,9 @@ const MINUTE = { ten: 600, fourteen: 840, fifteen: 900 };
 const SUBMIT_REQUEST = '.details-form button[type="submit"]';
 const DIALOG = 'dialog[open]';
 const DIALOG_SUBMIT = 'dialog[open] button[type="submit"]';
+const LOGIN_SUBMIT = '.staff-login button[type="submit"]';
+/** สิ่งที่เห็นได้เฉพาะเมื่อเข้าสู่ระบบแล้ว */
+const STAFF_ONLY = ['.staff-head', '#queue-title', '#rooms-now-title', '.schedule', '.booking-table', '.app-nav__count'];
 
 const roomCard = (roomId) => `article[aria-labelledby="room-${roomId}-name"]`;
 const statusCard = (code) => `article[aria-labelledby="booking-${code}-heading"]`;
@@ -78,6 +92,22 @@ async function searchRooms(page, { date, startMinute, durationMinutes, attendees
 
 function availabilityOf(page, roomId) {
   return page.$eval(`${roomCard(roomId)} .availability`, (element) => element.innerText.trim());
+}
+
+/** เข้าสู่ระบบจากฟอร์มของหน้าพนักงาน แล้วรอจนหน้าพนักงานแสดงชื่อผู้ทำรายการของบัญชีนั้น */
+async function signIn(page, account) {
+  await replaceText(page, '#staff-username', account.username);
+  await replaceText(page, '#staff-password', account.password);
+  await click(page, LOGIN_SUBMIT);
+  await waitForText(page, account.name, '.staff-account');
+}
+
+/** ส่วนของหน้าพนักงานที่ยังอยู่บนจอ (ต้องว่างเมื่อยังไม่เข้าสู่ระบบ) */
+function visibleStaffContent(page) {
+  return page.evaluate(
+    (selectors) => selectors.filter((selector) => document.querySelector(selector) !== null),
+    STAFF_ONLY,
+  );
 }
 
 /** เปิดเครื่องมือทดสอบท้ายหน้าแล้วติ๊กเหตุการณ์จำลองสำหรับคำขอถัดไป */
@@ -322,6 +352,61 @@ async function customerBooksRoom(run) {
 async function staffHandlesBookings(run) {
   const { page } = run;
 
+  await run.check('หน้าพนักงานก่อนเข้าสู่ระบบ: เห็นเฉพาะฟอร์มเข้าสู่ระบบ ไม่เห็นคิวงาน รายการจอง หรือจำนวนงานในเมนู', async () => {
+    await goTo(page, 'staff');
+    await waitForSelector(page, '#staff-username');
+    const leaked = await visibleStaffContent(page);
+    assert(leaked.length === 0, `ยังไม่เข้าสู่ระบบแต่เห็น ${leaked.join(', ')}`);
+    const title = await page.title();
+    assert(title.includes('เข้าสู่ระบบพนักงาน'), `ชื่อแท็บเป็น "${title}"`);
+    await run.capture('staff-login');
+    await run.inspect('หน้าพนักงาน: ฟอร์มเข้าสู่ระบบ');
+  });
+
+  await run.check('เข้าสู่ระบบไม่สำเร็จ: ช่องว่างแจ้งใต้ช่อง รหัสผ่านผิดแจ้งโดยไม่บอกว่าผิดที่ช่องไหน ชื่อผู้ใช้ยังอยู่ และยังไม่เห็นข้อมูลของร้าน', async () => {
+    await click(page, LOGIN_SUBMIT);
+    await waitForText(page, 'กรอกชื่อผู้ใช้', '.staff-login');
+    await waitForText(page, 'กรอกรหัสผ่าน', '.staff-login');
+    await waitForFocus(page, 'ช่องชื่อผู้ใช้', () => document.activeElement?.id === 'staff-username');
+    const markedInvalid = await page.$$eval('#staff-username, #staff-password', (inputs) =>
+      inputs.every((input) => input.getAttribute('aria-invalid') === 'true'),
+    );
+    assert(markedInvalid, 'ช่องที่ว่างไม่ถูกระบุว่ากรอกไม่ครบ (aria-invalid)');
+
+    // รหัสผ่านของบัญชีอื่นใช้กับชื่อผู้ใช้นี้ไม่ได้
+    await replaceText(page, '#staff-username', ACCOUNTS.afternoon.username);
+    await replaceText(page, '#staff-password', ACCOUNTS.owner.password);
+    await click(page, LOGIN_SUBMIT);
+    await waitForText(page, 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง', '.staff-login .alert');
+    await waitForFocus(
+      page,
+      'ข้อความแจ้งว่าเข้าสู่ระบบไม่สำเร็จ',
+      () => document.activeElement?.closest('.staff-login .alert') !== null,
+    );
+    const form = await page.evaluate(() => ({
+      username: document.querySelector('#staff-username').value,
+      passwordLength: document.querySelector('#staff-password').value.length,
+    }));
+    assert(form.username === ACCOUNTS.afternoon.username, `ชื่อผู้ใช้ที่กรอกไว้หายไป (เหลือ "${form.username}")`);
+    assert(form.passwordLength === 0, 'รหัสผ่านที่ผิดยังค้างอยู่ในช่อง');
+    const leaked = await visibleStaffContent(page);
+    assert(leaked.length === 0, `เข้าสู่ระบบไม่สำเร็จแต่เห็น ${leaked.join(', ')}`);
+    await run.capture('staff-login-error');
+    await run.inspect('หน้าพนักงาน: เข้าสู่ระบบไม่สำเร็จ');
+  });
+
+  await run.check('เข้าสู่ระบบสำเร็จ: โฟกัสไปที่หัวข้อหน้าพนักงาน เห็นชื่อผู้ทำรายการ เมนูแสดงจำนวนงาน และโหลดหน้าใหม่แล้วยังเข้าสู่ระบบอยู่', async () => {
+    await replaceText(page, '#staff-password', ACCOUNTS.afternoon.password);
+    await click(page, LOGIN_SUBMIT);
+    await waitForText(page, ACCOUNTS.afternoon.name, '.staff-account');
+    await waitForFocus(page, 'หัวข้อหน้าพนักงาน', () => document.activeElement?.id === 'staff-title');
+    await waitForText(page, `เข้าสู่ระบบแล้ว: ${ACCOUNTS.afternoon.name}`, '.toast');
+    await waitForSelector(page, '.app-nav__count');
+
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await waitForText(page, ACCOUNTS.afternoon.name, '.staff-account');
+  });
+
   await run.check('หน้าพนักงาน: เห็นคิวที่ต้องจัดการ สถานะห้องตอนนี้ ตารางห้อง และตารางรายการจอง', async () => {
     await goTo(page, 'staff');
     for (const selector of ['#queue-title', '#rooms-now-title', '.schedule', '.booking-table']) {
@@ -541,6 +626,46 @@ async function staffHandlesBookings(run) {
     await clickButton(page, 'วันนี้', '.day-nav');
   });
 
+  await run.check('เจ้าของร้านตัดสิน: บัญชีพนักงานบันทึกผลตัดสินไม่ได้ ออกจากระบบแล้วเข้าด้วยบัญชีเจ้าของร้านจึงบันทึกได้ และประวัติแยกชื่อผู้ทำของแต่ละขั้น', async () => {
+    const openDetail = `รายละเอียด ${run.bookingCode}`;
+    await setDate(page, '#day-nav-date', SCENARIO.tomorrow);
+    await clickButton(page, openDetail, '.booking-table');
+    await waitForText(page, 'เฉพาะเจ้าของร้านที่บันทึกผลตัดสินได้', `${DIALOG} .owner-form`);
+    assert((await page.$(`${DIALOG} #owner-note`)) === null, 'บัญชีพนักงานยังเห็นช่องบันทึกผลตัดสิน');
+    await page.keyboard.press('Escape');
+    await waitForGone(page, DIALOG);
+
+    await clickButton(page, 'ออกจากระบบ', '.staff-head');
+    await waitForFocus(page, 'หัวข้อของฟอร์มเข้าสู่ระบบ', () => document.activeElement?.id === 'staff-login-title');
+    const leaked = await visibleStaffContent(page);
+    assert(leaked.length === 0, `ออกจากระบบแล้วยังเห็น ${leaked.join(', ')}`);
+    await signIn(page, ACCOUNTS.owner);
+
+    // หน้าพนักงานเปิดใหม่ที่วันนี้เสมอ จึงเลือกวันของรายการอีกครั้ง
+    await setDate(page, '#day-nav-date', SCENARIO.tomorrow);
+    await clickButton(page, openDetail, '.booking-table');
+    await replaceText(page, '#owner-note', 'อนุญาตให้จ่ายมัดจำในวันใช้ห้องได้เฉพาะครั้งนี้');
+    await click(page, `${DIALOG} .owner-form button[type="submit"]`);
+    await waitForText(page, 'บันทึกผลตัดสินแล้ว', `${DIALOG} .owner-form`);
+    // ผู้ตัดสินคือเจ้าของร้าน ส่วนขั้นยืนยันและส่งเรื่องยังเป็นชื่อพนักงานที่ทำไว้
+    await waitForText(page, ACCOUNTS.owner.name, `${DIALOG} .history__item`);
+    await waitForText(page, ACCOUNTS.afternoon.name, `${DIALOG} .history__item`);
+    await run.capture('staff-owner-decision');
+    await run.inspect('หน้าพนักงาน: เจ้าของร้านบันทึกผลตัดสิน');
+    await page.keyboard.press('Escape');
+    await waitForGone(page, DIALOG);
+    await waitUntil(
+      page,
+      `${run.bookingCode} ไม่ค้างรอเจ้าของร้านตัดสินแล้ว`,
+      (code) =>
+        [...document.querySelectorAll('.booking-table__row')].some(
+          (row) => row.innerText.includes(code) && !row.innerText.includes('รอเจ้าของร้านตัดสิน'),
+        ),
+      run.bookingCode,
+    );
+    await clickButton(page, 'วันนี้', '.day-nav');
+  });
+
   await run.check('โหลดรายการจองไม่สำเร็จ: เห็นข้อความกับปุ่มลองใหม่ แล้วโหลดได้เมื่อลองอีกครั้ง', async () => {
     await armDemoEvent(page, 'demo-fail');
     await clickButton(page, 'โหลดรายการจองใหม่', 'details.demo-tools');
@@ -647,7 +772,7 @@ const MAIN_ROUTES = [
 async function narrowestScreenStillFits(run) {
   const { page } = run;
 
-  await run.check('จอแคบสุด 320 px: เมนูอยู่แถวเดียว ช่องจำนวนคนแสดงเลขสองหลักครบ และหน้าหลักทุกหน้าไม่ล้นจอ', async () => {
+  await run.check('จอแคบสุด 320 px: เมนูอยู่แถวเดียว ช่องจำนวนคนแสดงเลขสองหลักครบ และหน้าหลักทุกหน้ารวมฟอร์มเข้าสู่ระบบไม่ล้นจอ', async () => {
     const original = page.viewport();
     await page.setViewport({ ...original, ...NARROWEST });
     try {
@@ -673,6 +798,14 @@ async function narrowestScreenStillFits(run) {
       const clippedPx = await page.$eval('#search-attendees', (input) => input.scrollWidth - input.clientWidth);
       if (clippedPx > 0) problems.push(`ช่องจำนวนคนตัดตัวเลขไป ${clippedPx}px`);
       await run.inspect('จอ 320 px: หน้าจอง ขั้นค้นหา', { axe: false });
+
+      // ฟอร์มเข้าสู่ระบบตรวจเป็นขั้นสุดท้าย เพราะเมนูกว้างที่สุดตอนยังแสดงจำนวนงาน ซึ่งตรวจไปแล้วด้านบน
+      await goTo(page, 'staff');
+      await clickButton(page, 'ออกจากระบบ', '.staff-head');
+      await waitForSelector(page, '#staff-username');
+      await run.inspect('จอ 320 px: ฟอร์มเข้าสู่ระบบพนักงาน', { axe: false });
+      const loginOverflowPx = run.layoutAudits.at(-1).overflowPx;
+      if (loginOverflowPx > 0) problems.push(`ฟอร์มเข้าสู่ระบบล้น ${loginOverflowPx}px`);
 
       assert(problems.length === 0, problems.join(' ; '));
     } finally {

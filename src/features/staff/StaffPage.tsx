@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
-import { Field } from '../../components/Field';
-import { staffMembers } from '../../data/staff';
 import { businessRules, shiftAt } from '../../domain/businessRules';
 import type { StaffActionType } from '../../domain/bookingStatus';
 import { buildStaffQueue, listBookingsOn } from '../../domain/staffBoard';
 import { formatDateMedium, formatTime } from '../../domain/time';
-import { chooseActingStaff, useActingStaff } from '../../state/actingStaff';
 import { useBookingData } from '../../state/BookingDataProvider';
 import { useNow } from '../../state/ClockProvider';
+import { staffAuth } from '../../state/services';
+import type { ActingStaff } from '../../state/staffSession';
+import { useToast } from '../../state/ToastProvider';
 import { AttentionQueue } from './AttentionQueue';
 import { BookingActionDialog } from './BookingActionDialog';
 import { BookingDetailDialog } from './BookingDetailDialog';
@@ -24,6 +24,8 @@ type StaffDialog =
   | { kind: 'action'; bookingId: string; action: StaffActionType }
   | { kind: 'detail'; bookingId: string }
   | { kind: 'create' };
+
+export const STAFF_TITLE_ID = 'staff-title';
 
 const SHIFT_LABELS = { morning: 'กะเช้า', afternoon: 'กะบ่าย' } as const;
 
@@ -43,11 +45,14 @@ function StaffSkeleton() {
   );
 }
 
-/** หน้าทำงานของพนักงานและเจ้าของร้าน: คิวงาน สถานะห้องตอนนี้ ตารางห้องรายวัน และรายการจอง */
-export function StaffPage() {
+/**
+ * หน้าทำงานของพนักงานและเจ้าของร้าน: คิวงาน สถานะห้องตอนนี้ ตารางห้องรายวัน และรายการจอง
+ * แสดงเมื่อเข้าสู่ระบบแล้วเท่านั้น (ดู StaffArea) ผู้ทำรายการคือบัญชีที่เข้าสู่ระบบอยู่
+ */
+export function StaffPage({ acting }: { acting: ActingStaff }) {
   const { bookings, loadState, loadError, reload } = useBookingData();
   const now = useNow();
-  const acting = useActingStaff();
+  const showToast = useToast();
   const [viewDate, setViewDate] = useState(now.date);
   const [dialog, setDialog] = useState<StaffDialog | null>(null);
 
@@ -64,6 +69,10 @@ export function StaffPage() {
   const dayBookings = useMemo(() => listBookingsOn(viewDate, bookings), [viewDate, bookings]);
 
   const closeDialog = () => setDialog(null);
+  const signOut = () => {
+    staffAuth.signOut();
+    showToast('success', 'ออกจากระบบแล้ว');
+  };
   const handlers = {
     onAction: (bookingId: string, action: StaffActionType) => setDialog({ kind: 'action', bookingId, action }),
     onOpenDetail: (bookingId: string) => setDialog({ kind: 'detail', bookingId }),
@@ -75,31 +84,28 @@ export function StaffPage() {
     <div className="page">
       <header className="page__head staff-head">
         <div>
-          <h1 className="page__title">หน้าพนักงาน</h1>
+          <h1 className="page__title" id={STAFF_TITLE_ID} tabIndex={-1}>
+            หน้าพนักงาน
+          </h1>
           <p className="page__lead">
             เวลาร้าน {formatDateMedium(now.date)} {formatTime(now.minute)} น. ·{' '}
             {SHIFT_LABELS[shiftAt(now.minute, businessRules)]}
           </p>
         </div>
         <div className="staff-head__controls">
-          <Field id="acting-staff" label="ผู้ทำรายการ" hint="ชื่อนี้ถูกบันทึกในประวัติของทุกรายการที่ทำ">
-            {(control) => (
-              <select
-                {...control}
-                className="input"
-                value={acting.member.id}
-                onChange={(event) => chooseActingStaff(event.target.value)}
-              >
-                {staffMembers.map((member) => (
-                  <option key={member.id} value={member.id}>
-                    {member.name}
-                    {member.id === acting.onShiftMember.id ? ' · กะตอนนี้' : ''}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Field>
-          <Button variant="primary" icon="plus" onClick={() => setDialog({ kind: 'create' })}>
+          <p className="staff-account">
+            <span className="staff-account__label">ผู้ทำรายการ</span>
+            <span className="staff-account__name">{acting.member.name}</span>
+          </p>
+          <Button icon="logOut" onClick={signOut}>
+            ออกจากระบบ
+          </Button>
+          <Button
+            className="staff-head__create"
+            variant="primary"
+            icon="plus"
+            onClick={() => setDialog({ kind: 'create' })}
+          >
             บันทึกการจองใหม่
           </Button>
         </div>

@@ -8,8 +8,8 @@ import { STAFF_ACTION_LABELS, type StaffActionType, getDisplayStatus, isOpenBook
 import { formatBaht } from '../../domain/pricing';
 import { formatTimestamp } from '../../domain/time';
 import type { Booking } from '../../domain/types';
-import type { ActingStaff } from '../../state/actingStaff';
 import { useNow } from '../../state/ClockProvider';
+import type { ActingStaff } from '../../state/staffSession';
 import { BookingFlags } from './BookingFlags';
 import { STAFF_ACTION_VARIANTS, listAllowedStaffActions } from './BookingRowActions';
 import { OwnerDecisionForm } from './OwnerDecisionForm';

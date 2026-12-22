@@ -38,6 +38,7 @@ const FAILURE_TITLES: Record<ApiError['kind'], string> = {
   stale: 'ส่งคำขอไม่สำเร็จ',
   not_found: 'ส่งคำขอไม่สำเร็จ',
   not_allowed: 'ส่งคำขอไม่สำเร็จ',
+  unauthenticated: 'ส่งคำขอไม่สำเร็จ',
 };
 
 function messagesFor(issues: RuleIssue[], field: FieldKey, visible: boolean): string[] {

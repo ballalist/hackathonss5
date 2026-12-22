@@ -13,7 +13,15 @@ import {
 import { toShopDateTime } from '../domain/time';
 import type { BookingRepository } from './bookingRepository';
 
-export type ApiErrorKind = 'network' | 'validation' | 'conflict' | 'stale' | 'not_found' | 'not_allowed';
+export type ApiErrorKind =
+  | 'network'
+  | 'validation'
+  | 'conflict'
+  | 'stale'
+  | 'not_found'
+  | 'not_allowed'
+  /** ยังไม่เข้าสู่ระบบ หรือชื่อผู้ใช้กับรหัสผ่านไม่ถูกต้อง */
+  | 'unauthenticated';
 
 /** ข้อผิดพลาดจากชั้นข้อมูล แยกชนิดเพื่อให้หน้าจอเลือกข้อความและทางออกที่เหมาะสม */
 export class ApiError extends Error {
@@ -46,6 +54,8 @@ export interface BookingApiOptions {
   staff: StaffMember[];
   rules: BusinessRules;
   clock: () => number;
+  /** staffId ของผู้ที่เข้าสู่ระบบอยู่ (null = ยังไม่เข้าสู่ระบบ) รายการฝั่งร้านทำได้ในชื่อของผู้นั้นเท่านั้น */
+  signedInStaffId: () => string | null;
   demo?: DemoHooks;
   /** เวลาหน่วงจำลองเครือข่าย (มิลลิวินาที) การทดสอบใส่ 0 */
   latencyMs?: number;
@@ -58,7 +68,7 @@ export interface CreateBookingOptions {
   depositReceived?: boolean;
 }
 
-const DEFAULT_LATENCY_MS = 450;
+export const DEFAULT_LATENCY_MS = 450;
 
 /**
  * API จำลองของระบบจอง ทำงานในเบราว์เซอร์และคืน Promise เหมือนเรียก backend จริง
@@ -202,13 +212,24 @@ export class BookingApi {
     }
   }
 
+  /**
+   * ผู้ทำรายการฝั่งร้านต้องเป็นคนเดียวกับที่เข้าสู่ระบบอยู่ ไม่เชื่อชื่อที่หน้าจอส่งมา
+   * พนักงานจึงอ้างเป็นเจ้าของร้านเพื่อบันทึกผลตัดสินไม่ได้ และประวัติของรายการบอกผู้ทำได้ตรง (R02, R03)
+   */
   private requireStaff(actor: Actor): StaffMember {
     if (actor.kind !== 'staff') {
       throw new ApiError('not_allowed', 'รายการนี้ต้องทำโดยพนักงาน');
     }
+    const signedInStaffId = this.options.signedInStaffId();
+    if (signedInStaffId === null) {
+      throw new ApiError('unauthenticated', 'เข้าสู่ระบบพนักงานก่อนทำรายการนี้');
+    }
     const member = this.options.staff.find((candidate) => candidate.id === actor.staffId);
     if (!member) {
-      throw new ApiError('not_allowed', 'ไม่พบผู้ทำรายการ เลือกชื่อผู้ทำรายการอีกครั้ง');
+      throw new ApiError('not_allowed', 'ไม่พบผู้ทำรายการนี้ในระบบ ออกจากระบบแล้วเข้าใหม่อีกครั้ง');
+    }
+    if (member.id !== signedInStaffId) {
+      throw new ApiError('not_allowed', 'ผู้ทำรายการไม่ตรงกับบัญชีที่เข้าสู่ระบบอยู่ ออกจากระบบแล้วเข้าใหม่อีกครั้ง');
     }
     return member;
   }

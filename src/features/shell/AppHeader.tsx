@@ -3,6 +3,7 @@ import { businessRules } from '../../domain/businessRules';
 import { buildStaffQueue } from '../../domain/staffBoard';
 import { useBookingData } from '../../state/BookingDataProvider';
 import { useNow } from '../../state/ClockProvider';
+import { useSignedInStaff } from '../../state/staffSession';
 import type { Route } from '../../state/useHashRoute';
 
 const NAV_ITEMS: Array<{ route: Route; label: string }> = [
@@ -12,10 +13,11 @@ const NAV_ITEMS: Array<{ route: Route; label: string }> = [
   { route: 'rules', label: 'กติกา' },
 ];
 
-/** แถบบนของแอป: ชื่อร้านและเมนูหลัก เมนูพนักงานแสดงจำนวนงานที่รอจัดการ */
+/** แถบบนของแอป: ชื่อร้านและเมนูหลัก เมนูพนักงานแสดงจำนวนงานที่รอจัดการให้ผู้ที่เข้าสู่ระบบแล้วเท่านั้น */
 export function AppHeader({ route }: { route: Route }) {
   const { bookings } = useBookingData();
   const now = useNow();
+  const isStaffSignedIn = useSignedInStaff() !== null;
   const queueCount = useMemo(() => buildStaffQueue(bookings, now, businessRules).length, [bookings, now]);
 
   return (
@@ -35,7 +37,7 @@ export function AppHeader({ route }: { route: Route }) {
                   aria-current={route === item.route ? 'page' : undefined}
                 >
                   {item.label}
-                  {item.route === 'staff' && queueCount > 0 && (
+                  {item.route === 'staff' && isStaffSignedIn && queueCount > 0 && (
                     <span className="app-nav__count">
                       {queueCount}
                       <span className="visually-hidden"> รายการรอจัดการ</span>

@@ -5,8 +5,8 @@ import { Field } from '../../components/Field';
 import type { BookingAction } from '../../domain/bookingStatus';
 import type { Booking } from '../../domain/types';
 import { toApiError } from '../../services/bookingApi';
-import type { ActingStaff } from '../../state/actingStaff';
 import { useBookingData } from '../../state/BookingDataProvider';
+import type { ActingStaff } from '../../state/staffSession';
 
 interface OwnerDecisionFormProps {
   booking: Booking;
@@ -45,7 +45,7 @@ export function OwnerDecisionForm({ booking, acting }: OwnerDecisionFormProps) {
       <div className="owner-form">
         {savedNotice}
         <Alert tone="info" title="รอเจ้าของร้านตัดสิน">
-          เฉพาะเจ้าของร้านที่บันทึกผลตัดสินได้ ต้นแบบนี้ทดลองได้โดยเปลี่ยน “ผู้ทำรายการ” เป็นพี่แนน
+          เฉพาะเจ้าของร้านที่บันทึกผลตัดสินได้ โดยเข้าสู่ระบบด้วยบัญชีของเจ้าของร้าน
         </Alert>
       </div>
     );
