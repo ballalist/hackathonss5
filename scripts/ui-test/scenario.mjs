@@ -129,8 +129,10 @@ async function customerBooksRoom(run) {
   const { page } = run;
 
   await run.check('เปิดหน้าจอง: เห็นสถานะกำลังโหลด แล้วได้รายการห้อง', async () => {
-    await page.goto(`${run.baseUrl}?demoNow=${SCENARIO.demoNow}#book`, { waitUntil: 'domcontentloaded' });
-    await waitForSelector(page, '.results[aria-busy="true"]');
+    // สถานะกำลังโหลดอยู่ราวครึ่งวินาที จึงเริ่มรอไปพร้อมกับการเปิดหน้า ไม่รอให้หน้าโหลดเสร็จก่อน:
+    // script ที่ถูกเพิ่มท้ายหน้า (เช่น Web Analytics ที่ Cloudflare แทรกให้) เลื่อนจังหวะ "โหลดเสร็จ" ออกไปจนเลยช่วงนั้นได้
+    const opened = page.goto(`${run.baseUrl}?demoNow=${SCENARIO.demoNow}#book`, { waitUntil: 'domcontentloaded' });
+    await Promise.all([waitForSelector(page, '.results[aria-busy="true"]'), opened]);
     await waitForText(page, 'ว่าง ', '#results-heading');
   });
 

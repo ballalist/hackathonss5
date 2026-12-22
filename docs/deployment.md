@@ -31,6 +31,7 @@ flowchart LR
 - ก่อนขึ้นเว็บจริง CI เปิดตัวจำลอง Firebase Hosting ด้วย `firebase.json` ของ repo แล้วทดสอบกับตัวจำลองนั้น header และกฎ cache จึงถูกตรวจก่อนถึงผู้ใช้
 - GitHub Actions ยืนยันตัวกับ Google Cloud ด้วย token อายุสั้น (Workload Identity Federation) ไม่มี key ของ service account เก็บไว้ที่ใดเลย
 - คำขอของผู้ใช้เข้ามาที่ Cloudflare ก่อน Worker `devbond-space` ไปขอ path เดียวกันจาก Firebase Hosting แล้วส่งคำตอบกลับ ไฟล์เว็บและ header ความปลอดภัยจึงยังมาจาก Firebase Hosting ตาม `firebase.json`
+- หน้า HTML ที่เบราว์เซอร์ได้รับมี script ของ Cloudflare Web Analytics เพิ่มหนึ่งบรรทัดก่อน `</body>` Cloudflare แทรกให้เองตามค่าเริ่มต้นของโดเมนที่ผ่าน Cloudflare ส่วนอื่นของหน้า ไฟล์ script และ style เหมือนต้นทางทุกไบต์ (ดูหัวข้อ "ความปลอดภัยพื้นฐาน")
 - Worker ไม่ได้ขึ้นโดย CI ขึ้นด้วยคำสั่งจากเครื่องตามขั้นที่ 5 เพราะแก้ไม่บ่อย และการให้ CI ขึ้นต้องเก็บ API token ของ Cloudflare ไว้เป็นความลับ ส่วน unit test ของ Worker รันใน CI ทุกรอบ
 
 | ส่วน | หน้าที่ | ไฟล์ใน repo |
@@ -228,6 +229,7 @@ Firebase Hosting และ Cloudflare เสิร์ฟให้ตลอด �
 | ขึ้น Worker รุ่นใหม่หลังแก้ `cloudflare/worker.js` | สามคำสั่งในขั้นที่ 5 ข้อ 2 ถึง 4 (login, deploy, logout) | ลองแล้ว ตอนขึ้นครั้งแรก |
 | ดูว่า Worker รุ่นไหนขึ้นอยู่ | Cloudflare dashboard > Workers & Pages > `devbond-space` > Deployments | ลองแล้ว |
 | ย้อนรุ่นของ Worker | หน้า Deployments เดียวกัน เปิดเมนู ⋯ ท้ายแถวของรุ่นที่ต้องการ แล้วเลือก Rollback หรือใช้ `npx wrangler@3.114.17 rollback -c cloudflare/wrangler.toml` (ตามคู่มือของ Cloudflare) | ยังไม่ได้ลอง |
+| ปิด Web Analytics ที่ Cloudflare แทรกในหน้าเว็บ | Cloudflare dashboard > โดเมน `devbond.space` > Speed > Real user monitoring แล้วเลือก Disable completely (หน้านี้มีตัวเลือก Enable Globally และ Exclude EU ด้วย) | ยังไม่ได้ลอง |
 | เอาโดเมนออกจากเว็บ | Cloudflare dashboard > Workers & Pages > `devbond-space` > Domains เปิดเมนู ⋯ ท้ายแถวของชื่อที่ต้องการ แล้วเลือก Remove ที่อยู่ `debondspace.web.app` ยังเปิดได้ตามเดิม | ยังไม่ได้ลอง |
 
 release เก่าของเว็บยังอยู่ให้ย้อนกลับได้ จำนวน release ที่เก็บไว้ตั้งได้ที่ Release storage settings ในหน้า Hosting
@@ -253,6 +255,7 @@ release เก่าของเว็บยังอยู่ให้ย้อ
 - **HTTPS** Cloudflare ออกและต่ออายุใบรับรองของ `devbond.space` และ `www.devbond.space` คำขอ `http://` และคำขอที่ `www` ถูกส่งต่อไป `https://devbond.space` ด้วย 301 และเว็บส่ง header HSTS อายุ 180 วัน ช่วงจาก Cloudflare ไป Firebase Hosting ก็เป็น HTTPS
 - **Cloudflare อยู่หน้าเว็บ** DNS record ของโดเมนเป็นแบบ Proxied ผู้ใช้จึงต่อกับ Cloudflare เท่านั้น Worker รับเฉพาะ GET กับ HEAD (เมธอดอื่นตอบ 405) และส่งต่อ header จากผู้ใช้ไปต้นทางเฉพาะ 7 ตัวที่เว็บแบบไฟล์ล้วนต้องใช้ ไม่ส่ง cookie, authorization หรือ header ที่ใช้ระบุ host
 - **header ความปลอดภัย** Content-Security-Policy จำกัดให้โหลดเฉพาะไฟล์ของเว็บเองกับฟอนต์จาก Google Fonts พร้อม `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` และ `Permissions-Policy` (กำหนดใน [`firebase.json`](../firebase.json) Worker ส่งต่อมาตามเดิม และตรวจซ้ำที่โดเมนจริงทุกครั้งที่ขึ้นระบบ)
+- **script ที่ Cloudflare เพิ่มในหน้าเว็บ** Cloudflare แทรก script ของ Web Analytics (`https://static.cloudflareinsights.com/beacon.min.js/…`) ลงในหน้า HTML ที่ส่งให้เบราว์เซอร์ เป็นค่าเริ่มต้นของโดเมนที่ผ่าน Cloudflare ไม่ได้มาจากโค้ดใน repo นี้ script มีค่า `integrity` กำกับ และส่งค่าวัดการโหลดหน้ากลับไปที่ `/cdn-cgi/rum` ของโดเมนเอง CSP อนุญาต script จาก host นี้เพียง host เดียวนอกจากไฟล์ของเว็บ เอกสารของ Cloudflare ระบุว่า Web Analytics ไม่เก็บและไม่ใช้ข้อมูลส่วนบุคคลของผู้เข้าชม วิธีปิดอยู่ในตาราง "คำสั่งดูแลระบบ"
 - **ขึ้นเฉพาะไฟล์เว็บ** สิ่งที่อัปโหลดมีเพียงโฟลเดอร์ `dist/` ตรวจแล้วว่า `firebase.json`, `.env` และ `package.json` ตอบ 404 บนเว็บจริง
 - **ค่าใช้จ่ายและโควตา** โปรเจกต์ Firebase อยู่ในแผน Blaze การแจ้งเตือนงบประมาณ (budget alert) ช่วยให้รู้เมื่อมีค่าใช้จ่าย แต่ไม่ได้หยุดการคิดเงินให้ ฝั่ง Cloudflare แผน Free ไม่คิดเงิน เมื่อ Worker รับครบ 100,000 คำขอในวันนั้น Cloudflare จะตอบหน้า Error 1027 จนกว่าจะนับใหม่ตอนเที่ยงคืน UTC (07:00 น. เวลาไทย)
 
@@ -297,7 +300,9 @@ npm run test:ui:deployed -- --url https://devbond.space
 | --- | --- |
 | `https://www.devbond.space/version.json?x=1` และ `http://www.devbond.space/` | ตอบ 301 ไป `https://devbond.space` โดยคง path และ query |
 | `POST https://devbond.space/` | ตอบ 405 |
-| เนื้อหาหน้าแรกที่ `devbond.space` เทียบกับ `debondspace.web.app` | เหมือนกันทุกไบต์ (ค่า SHA-256 ตรงกัน) Cloudflare ไม่ได้แทรก script เพิ่ม |
+| เนื้อหาที่ `devbond.space` เทียบกับ `debondspace.web.app` | ไฟล์ script ไฟล์ style และ `version.json` เหมือนกันทุกไบต์ (ค่า SHA-256 ตรงกัน) หน้า HTML เหมือนกันทุกไบต์เมื่อขอด้วย curl แต่เมื่อขอแบบเบราว์เซอร์ Cloudflare เพิ่ม script ของ Web Analytics หนึ่งบรรทัด (367 ตัวอักษร) ก่อน `</body>` ลบบรรทัดนั้นออกแล้วเหมือนต้นทางทุกไบต์ |
+| script ของ Web Analytics บน Chrome จริง | โหลดได้ (200) ส่งผลไปที่ `https://devbond.space/cdn-cgi/rum` ได้ (204) และไม่มี error ใน console |
+| ชุดทดสอบหน้าจอเมื่อ script ของ Web Analytics มาช้า (หน่วงไว้ 2 วินาทีด้วยเครื่องมือทดสอบ) | ผ่าน 43/43 ที่ขนาด desktop |
 | ไฟล์ใน `/assets/` ขอสองครั้งติดกัน | ครั้งแรก `CF-Cache-Status: MISS` ครั้งที่สอง `HIT` Cloudflare จึงเก็บไฟล์ประกอบไว้ตอบเอง ส่วนหน้าแรกและ `version.json` ไม่ถูกเก็บ |
 | Worker บนตัวรันของ Cloudflare ในเครื่อง (`wrangler dev`) | ส่งต่อหน้าแรก ไฟล์ประกอบ คำขอแบบ Range และ 404 ได้ถูกต้อง และต้นทางได้รับเฉพาะ header ที่กำหนด |
 
@@ -313,7 +318,7 @@ npm run test:ui:deployed -- --url https://devbond.space
 | ขั้นยืนยันตัวกับ Google Cloud ไม่ผ่าน | ค่า `GCP_WORKLOAD_IDENTITY_PROVIDER` ไม่ตรง ชื่อ repo ไม่ตรงกับเงื่อนไขของ provider (เช่น หลังย้ายหรือเปลี่ยนชื่อ repo) หรือเพิ่งแก้สิทธิ์ ซึ่งอาจใช้เวลาถึง 5 นาทีกว่าจะมีผล | เทียบค่ากับขั้นที่ 2 และ 3 แล้วกด Re-run jobs |
 | ขั้น `firebase deploy` แจ้งว่าไม่มีสิทธิ์ | service account ขาดบทบาท หรือ API ยังไม่เปิด | ดูบทบาทของ `github-deploy` ที่หน้า IAM และสถานะ API ตามขั้นที่ 2 |
 | ขั้นตรวจหลังขึ้นระบบรอแล้วแจ้งว่าเว็บยังเป็น commit เก่า | release ใหม่ไม่ได้ขึ้น หรือ `SITE_URL` ชี้ไปที่อยู่อื่นที่ไม่ใช่เว็บนี้ | ดู log ของขั้น `firebase deploy` และค่า `SITE_URL` แล้วเทียบ `version.json` ของ `devbond.space` กับของ `debondspace.web.app` |
-| ชุดทดสอบหน้าจอแจ้ง error เรื่อง Content Security Policy | มี script ถูกแทรกเพิ่มระหว่างทาง (เช่น เปิดฟีเจอร์ของ Cloudflare ที่แทรก script ลงหน้าเว็บ) หรือเว็บเริ่มโหลดไฟล์จากแหล่งใหม่ | เพิ่มแหล่งที่อนุญาตใน `firebase.json` แล้วให้ CI ตรวจกับตัวจำลองก่อน |
+| ชุดทดสอบหน้าจอแจ้ง error เรื่อง Content Security Policy | มี script ถูกแทรกเพิ่มระหว่างทางจากแหล่งที่ CSP ยังไม่อนุญาต (เช่น เปิดฟีเจอร์อื่นของ Cloudflare ที่แทรก script ลงหน้าเว็บ ส่วน Web Analytics อนุญาตไว้แล้ว) หรือเว็บเริ่มโหลดไฟล์จากแหล่งใหม่ | เพิ่มแหล่งที่อนุญาตใน `firebase.json` แล้วให้ CI ตรวจกับตัวจำลองก่อน |
 
 ## อ้างอิง
 
@@ -325,3 +330,4 @@ npm run test:ui:deployed -- --url https://devbond.space
 - [Cloudflare Workers: Limits](https://developers.cloudflare.com/workers/platform/limits/) (โควตาของแผน Free และ Error 1027)
 - [Cloudflare Workers: Rollbacks](https://developers.cloudflare.com/workers/configuration/versions-and-deployments/rollbacks/)
 - [Wrangler commands](https://developers.cloudflare.com/workers/wrangler/commands/) (`login --scopes`, `deploy`, `logout`)
+- [Cloudflare Web Analytics: Get started](https://developers.cloudflare.com/web-analytics/get-started/) และ [About](https://developers.cloudflare.com/web-analytics/about/) (script ที่แทรกให้เองเป็นค่าเริ่มต้น และข้อมูลที่เก็บ)
