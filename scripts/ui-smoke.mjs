@@ -1,7 +1,7 @@
 /**
  * ทดสอบหน้าจอของต้นแบบบนเบราว์เซอร์จริง ที่ขนาด desktop และมือถือ
  *
- * เดินตามเส้นทางใช้งานของลูกค้าและพนักงาน ตรวจข้อความแจ้งกติกา หน้าล้นจอ และการเข้าถึง (axe-core)
+ * เดินตามเส้นทางใช้งานของผู้มาใหม่ ลูกค้า และพนักงาน ตรวจข้อความแจ้งกติกา หน้าล้นจอ และการเข้าถึง (axe-core)
  * แล้วเก็บภาพหน้าจอพร้อมรายงาน ทดสอบได้สองเป้าหมาย:
  *
  *   npm run test:ui
@@ -12,6 +12,10 @@
  *
  * ข้อมูลของเว็บเก็บในเบราว์เซอร์ที่ใช้ทดสอบเท่านั้น การทดสอบเว็บจริงจึงไม่ทิ้งรายการจองไว้ให้ผู้ใช้อื่นเห็น
  * ต้องมี Microsoft Edge หรือ Google Chrome ในเครื่อง (หรือระบุ BROWSER_PATH) การทดสอบไฟล์ใน dist/ ไม่ต้องต่ออินเทอร์เน็ต
+ *
+ * แผนที่ Google บนหน้าแรก: ชุดทดสอบไม่เรียก Google จริง แต่ดักคำขอของกรอบแผนที่แล้วตอบด้วยหน้าแทน
+ * ผลจึงไม่ขึ้นกับเครือข่ายหรือการเปลี่ยนแปลงของ Google ส่วนที่ยังตรวจอยู่คือหน้าเว็บขอที่อยู่ที่ถูกต้อง
+ * และ CSP ของเว็บยอมให้ฝังโดเมนนั้น (ถ้า CSP ไม่ยอม เบราว์เซอร์จะบล็อกก่อนถึงขั้นดักคำขอ และขึ้น error ใน console)
  */
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -27,6 +31,18 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FAILURE_DIR = path.join(ROOT, 'test-output');
 const PREVIEW_PORT = 4317;
 const VERSION_TIMEOUT_MS = 15_000;
+
+const GOOGLE_MAPS_URL = 'https://www.google.com/maps';
+const MAP_STAND_IN = `<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="utf-8" />
+    <title>แผนที่ (หน้าแทนของชุดทดสอบ)</title>
+  </head>
+  <body style="margin:0;height:100vh;display:grid;place-items:center;text-align:center;background:#e2e8f0;color:#0f172a;font:14px/1.6 sans-serif">
+    <p style="margin:0;padding:16px">แผนที่ Google<br />ชุดทดสอบแสดงหน้านี้แทน ไม่เรียก Google จริง</p>
+  </body>
+</html>`;
 
 const VIEWPORTS = [
   { name: 'desktop', label: 'Desktop 1280×800', width: 1280, height: 800, deviceScaleFactor: 1, isMobile: false, hasTouch: false },
@@ -82,6 +98,17 @@ async function runViewport(browser, baseUrl, viewport, screenshotDir) {
   await page.setViewport({ width, height, deviceScaleFactor, isMobile, hasTouch });
 
   const run = new TestRun({ page, viewport, baseUrl, screenshotDir, failureDir: FAILURE_DIR });
+  // ตอบคำขอของกรอบแผนที่ด้วยหน้าแทน คำขออื่นปล่อยผ่านตามปกติ
+  // (คำขอที่ค้างตอนหน้าเปลี่ยนไปแล้วตอบไม่ได้ ไม่ถือเป็นข้อผิดพลาดของการทดสอบ)
+  await page.setRequestInterception(true);
+  page.on('request', (request) => {
+    if (request.url().startsWith(GOOGLE_MAPS_URL)) {
+      run.mapRequests.push(request.url());
+      request.respond({ status: 200, contentType: 'text/html; charset=utf-8', body: MAP_STAND_IN }).catch(() => {});
+    } else {
+      request.continue().catch(() => {});
+    }
+  });
   page.on('pageerror', (error) => run.consoleErrors.push(error.message));
   page.on('console', (message) => {
     if (message.type() === 'error') run.consoleErrors.push(message.text());

@@ -1,6 +1,7 @@
 /**
  * เส้นทางใช้งานที่ชุดทดสอบเดินตาม:
- * ลูกค้าค้นหาและจองห้อง → พนักงานเข้าสู่ระบบแล้วจัดการรายการ → เจ้าของร้านเข้าสู่ระบบแล้วตัดสิน → ลูกค้าเห็นผล
+ * ผู้มาใหม่เปิดหน้าแรกแล้วกดไปจอง → ลูกค้าค้นหาและจองห้อง → พนักงานเข้าสู่ระบบแล้วจัดการรายการ
+ * → เจ้าของร้านเข้าสู่ระบบแล้วตัดสิน → ลูกค้าเห็นผล
  * ใช้ชุดเดียวกันทั้งขนาด desktop และมือถือ
  */
 import {
@@ -12,6 +13,7 @@ import {
   setDate,
   waitForFocus,
   waitForGone,
+  waitForScrolledTo,
   waitForSelector,
   waitForText,
   waitUntil,
@@ -67,10 +69,22 @@ const LOGIN_SUBMIT = '.staff-login button[type="submit"]';
 /** สิ่งที่เห็นได้เฉพาะเมื่อเข้าสู่ระบบแล้ว */
 const STAFF_ONLY = ['.staff-head', '#queue-title', '#rooms-now-title', '.schedule', '.booking-table', '.app-nav__count'];
 
+/** หน้าแรก (landing): จำนวนห้องมาจาก src/data/rooms.ts และจำนวนภาพมาจาก src/features/landing/photos.ts */
+const HOME = {
+  hero: 'section[aria-labelledby="home-title"]',
+  rooms: 'section[aria-labelledby="home-rooms-title"]',
+  location: 'section[aria-labelledby="home-location-title"]',
+  jumpLink: (section) => `a.landing-jump[href="#home/${section}"]`,
+  title: (section) => `#home-${section}-title`,
+  roomCount: 4,
+  photoCount: 9,
+};
+
 const roomCard = (roomId) => `article[aria-labelledby="room-${roomId}-name"]`;
 const statusCard = (code) => `article[aria-labelledby="booking-${code}-heading"]`;
 
 export async function runScenario(run) {
+  await visitorSeesLandingPage(run);
   await customerBooksRoom(run);
   await staffHandlesBookings(run);
   await customerSeesOutcome(run);
@@ -81,6 +95,172 @@ export async function runScenario(run) {
 
 function goTo(page, route) {
   return click(page, `a.app-nav__link[href="#${route}"]`);
+}
+
+/**
+ * เปิดที่อยู่นั้นด้วยการโหลดหน้าใหม่ทั้งหน้า
+ * ไปหน้าเปล่าก่อน เพราะที่อยู่ที่ต่างจากหน้าปัจจุบันแค่ส่วนหลัง # ไม่ทำให้เบราว์เซอร์โหลดหน้าใหม่
+ */
+async function openFresh(page, url) {
+  await page.goto('about:blank');
+  return page.goto(url, { waitUntil: 'domcontentloaded' });
+}
+
+function waitForSectionShown(page, section) {
+  return Promise.all([
+    waitForFocus(page, `หัวข้อของส่วน ${section}`, (selector) => document.activeElement?.matches(selector), HOME.title(section)),
+    waitForScrolledTo(page, HOME.title(section)),
+  ]);
+}
+
+/** ผู้มาใหม่: หน้าแรกบอกว่าร้านมีอะไร อยู่ที่ไหน แล้วพาไปหน้าจอง */
+async function visitorSeesLandingPage(run) {
+  const { page } = run;
+  const siteUrl = `${run.baseUrl}?demoNow=${SCENARIO.demoNow}`;
+
+  await run.check('หน้าแรก: เปิดเว็บโดยไม่ระบุหน้าได้หน้าแรก ภาพแรกโหลดทันที และเมนูบอกว่าอยู่หน้าแรก', async () => {
+    await page.goto(siteUrl, { waitUntil: 'domcontentloaded' });
+    await waitForText(page, 'จองเองได้', '#home-title');
+    await waitUntil(
+      page,
+      'ภาพแรกของหน้าโหลดเสร็จ',
+      (hero) => {
+        const image = document.querySelector(`${hero} img`);
+        return image !== null && image.complete && image.naturalWidth > 0;
+      },
+      HOME.hero,
+    );
+    const state = await page.evaluate((hero) => {
+      const image = document.querySelector(`${hero} img`);
+      const homeTab = document.querySelector('a.app-nav__link[href="#home"]');
+      return {
+        tabTitle: document.title,
+        loading: image.loading,
+        priority: image.getAttribute('fetchpriority'),
+        brandCurrent: document.querySelector('.brand').getAttribute('aria-current'),
+        isTabBar: getComputedStyle(document.querySelector('.app-nav')).position === 'fixed',
+        isHomeTabShown: homeTab.getBoundingClientRect().width > 0,
+        homeTabCurrent: homeTab.getAttribute('aria-current'),
+      };
+    }, HOME.hero);
+    assert(state.tabTitle.includes('SPACEBAR'), `ชื่อแท็บคือ "${state.tabTitle}"`);
+    assert(state.loading === 'eager' && state.priority === 'high', 'ภาพแรกของหน้าไม่ได้ตั้งให้โหลดทันที');
+    assert(state.brandCurrent === 'page', 'ชื่อร้านไม่ได้บอกว่าอยู่หน้าแรก');
+    assert(state.homeTabCurrent === 'page', 'เมนูหน้าแรกไม่ได้บอกว่าเป็นหน้าปัจจุบัน');
+    assert(state.isHomeTabShown === state.isTabBar, 'เมนูหน้าแรกต้องแสดงเฉพาะเมื่อเมนูเป็นแถบล่าง (จอกว้างใช้ชื่อร้านแทน)');
+    await run.capture('home');
+  });
+
+  await run.check('หน้าแรก: แสดงห้องครบทุกห้องพร้อมความจุและราคา ทุกภาพโหลดได้ มีคำอธิบายภาพ และมีป้าย "ภาพประกอบ"', async () => {
+    const cards = await page.$$eval(`${HOME.rooms} article`, (articles) =>
+      articles.map((article) => ({ text: article.innerText, hasPhoto: article.querySelector('img') !== null })),
+    );
+    assert(cards.length === HOME.roomCount, `มีการ์ดห้อง ${cards.length} ใบ ควรมี ${HOME.roomCount}`);
+    for (const card of cards) {
+      const isComplete = card.hasPhoto && /\d+ คน/.test(card.text) && /฿[\d,]+ \/ ชม\./.test(card.text);
+      assert(isComplete, `การ์ดห้องข้อมูลไม่ครบ: ${card.text.replaceAll('\n', ' ').slice(0, 50)}`);
+    }
+
+    // ภาพที่อยู่นอกจอโหลดเมื่อเลื่อนมาใกล้ จึงเลื่อนผ่านทั้งหน้าก่อนตรวจว่าโหลดได้ครบ
+    await page.evaluate(async () => {
+      const step = window.innerHeight * 0.8;
+      for (let top = 0; top < document.documentElement.scrollHeight; top += step) {
+        window.scrollTo({ top, behavior: 'instant' });
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+    });
+    await waitUntil(page, 'ภาพทุกภาพของหน้าแรกโหลดเสร็จ', () =>
+      [...document.querySelectorAll('main img')].every((image) => image.complete && image.naturalWidth > 0),
+    );
+    const photos = await page.$$eval('main figure.landing-photo', (figures) =>
+      figures.map((figure) => {
+        const image = figure.querySelector('img');
+        const source = new URL(image.currentSrc);
+        return {
+          file: source.pathname.split('/').pop(),
+          alt: image.alt.trim(),
+          isOwnFile: source.origin === location.origin && source.pathname.endsWith('.webp'),
+          tag: figure.querySelector('figcaption')?.innerText.trim() ?? '',
+          loading: image.loading,
+        };
+      }),
+    );
+    assert(photos.length === HOME.photoCount, `มีภาพ ${photos.length} ภาพ ควรมี ${HOME.photoCount}`);
+    const flawed = photos.filter((photo) => photo.alt.length < 20 || !photo.isOwnFile || photo.tag !== 'ภาพประกอบ');
+    assert(flawed.length === 0, `ภาพที่ไม่ครบเงื่อนไข: ${flawed.map((photo) => photo.file).join(', ')}`);
+    const eagerCount = photos.filter((photo) => photo.loading === 'eager').length;
+    assert(eagerCount === 1, `มีภาพที่โหลดทันที ${eagerCount} ภาพ ควรมีเฉพาะภาพแรกของหน้า`);
+
+    await click(page, HOME.jumpLink('rooms'));
+    await waitForSectionShown(page, 'rooms');
+    await run.capture('home-rooms');
+  });
+
+  await run.check('หน้าแรก: ทางลัดพาไปส่วนที่ตั้ง หัวข้อได้โฟกัสและไม่ถูกเมนูบัง แผนที่ Google อยู่ในกรอบที่จำกัดสิทธิ์ และลิงก์นำทางเปิดแท็บใหม่', async () => {
+    await click(page, HOME.jumpLink('location'));
+    await waitForSectionShown(page, 'location');
+    assert(new URL(page.url()).hash === '#home/location', `ที่อยู่ของหน้าคือ ${new URL(page.url()).hash}`);
+    const heading = await page.$eval(HOME.title('location'), (title) => {
+      const box = title.getBoundingClientRect();
+      const header = document.querySelector('.app-header');
+      const nav = document.querySelector('.app-nav');
+      const stickyBottom = getComputedStyle(header).position === 'sticky' ? header.getBoundingClientRect().bottom : 0;
+      const fixedTop = getComputedStyle(nav).position === 'fixed' ? nav.getBoundingClientRect().top : window.innerHeight;
+      return { isClear: box.top >= stickyBottom && box.bottom <= fixedTop, top: Math.round(box.top) };
+    });
+    assert(heading.isClear, `หัวข้อของส่วนที่ตั้งถูกเมนูบัง (ขอบบนอยู่ที่ ${heading.top}px)`);
+    await waitForText(page, 'ข้อมูลตัวอย่าง', HOME.location);
+
+    // แผนที่: ข้อความระหว่างรอหายไปเมื่อกรอบโหลดเสร็จ (ชุดทดสอบตอบคำขอของกรอบด้วยหน้าแทน ดู ui-smoke.mjs)
+    await waitForGone(page, '.landing-map__placeholder');
+    const frame = await page.$eval('.landing-map iframe', (map) => ({
+      title: map.title,
+      src: map.src,
+      loading: map.loading,
+      referrerPolicy: map.referrerPolicy,
+      sandbox: (map.getAttribute('sandbox') ?? '').split(/\s+/),
+    }));
+    const mapUrl = new URL(frame.src);
+    assert(frame.title.includes('แผนที่'), 'กรอบแผนที่ไม่มีชื่อให้โปรแกรมอ่านหน้าจอ');
+    assert(
+      mapUrl.origin === 'https://www.google.com' && mapUrl.pathname === '/maps' && mapUrl.searchParams.get('output') === 'embed',
+      `ที่อยู่ของแผนที่คือ ${frame.src}`,
+    );
+    assert(/^-?\d+(\.\d+)?,-?\d+(\.\d+)?$/.test(mapUrl.searchParams.get('q') ?? ''), 'แผนที่ไม่ได้ระบุพิกัดของร้าน');
+    assert(frame.loading === 'lazy', 'แผนที่ไม่ได้ตั้งให้โหลดเมื่อเลื่อนมาใกล้');
+    assert(frame.referrerPolicy === 'no-referrer', 'กรอบแผนที่ส่งที่อยู่ของหน้านี้ให้เว็บอื่น');
+    assert(
+      frame.sandbox.includes('allow-scripts') && !frame.sandbox.some((token) => token.startsWith('allow-top-navigation')),
+      `สิทธิ์ของกรอบแผนที่คือ "${frame.sandbox.join(' ')}"`,
+    );
+    assert(run.mapRequests.includes(frame.src), 'เบราว์เซอร์ไม่ได้ขอโหลดแผนที่ (ตรวจว่า CSP ของเว็บอนุญาต frame-src ของ Google)');
+
+    const links = await page.$$eval(`${HOME.location} a[target="_blank"]`, (anchors) =>
+      anchors.map((anchor) => ({ text: anchor.textContent, href: anchor.href, rel: anchor.rel })),
+    );
+    assert(links.length === 2, `ส่วนที่ตั้งมีลิงก์ออกนอกเว็บ ${links.length} ลิงก์ ควรมี 2`);
+    for (const link of links) {
+      assert(link.href.startsWith('https://www.google.com/maps/'), `ลิงก์ "${link.text}" ไปที่ ${link.href}`);
+      assert(link.rel.includes('noopener'), `ลิงก์ "${link.text}" ไม่มี rel="noopener"`);
+      assert(link.text.includes('เปิดในแท็บใหม่'), `ลิงก์ "${link.text}" ไม่ได้บอกว่าเปิดในแท็บใหม่`);
+    }
+    await run.capture('home-location');
+  });
+
+  await run.check('หน้าแรก: เปิดลิงก์ตรงมาที่ส่วนย่อยได้ และชื่อร้านพากลับต้นหน้าแรก', async () => {
+    await openFresh(page, `${siteUrl}#home/gallery`);
+    await waitForSectionShown(page, 'gallery');
+    await click(page, '.brand');
+    await waitUntil(page, 'หน้ากลับไปต้นหน้าแรก', () => window.scrollY === 0 && window.location.hash === '#home');
+    await run.inspect('หน้าแรก');
+  });
+
+  await run.check('หน้าแรก: ปุ่มจองห้องประชุมพาไปหน้าจองที่มีรายการห้อง', async () => {
+    await clickButton(page, 'จองห้องประชุม', HOME.hero);
+    await waitForText(page, 'ว่าง ', '#results-heading');
+    assert(new URL(page.url()).hash === '#book', `ปุ่มจองพาไปที่ ${new URL(page.url()).hash}`);
+    await waitForFocus(page, 'เนื้อหาหลักของหน้าจอง', () => document.activeElement?.id === 'main');
+  });
 }
 
 async function searchRooms(page, { date, startMinute, durationMinutes, attendees }) {
@@ -161,7 +341,8 @@ async function customerBooksRoom(run) {
   await run.check('เปิดหน้าจอง: เห็นสถานะกำลังโหลด แล้วได้รายการห้อง', async () => {
     // สถานะกำลังโหลดอยู่ราวครึ่งวินาที จึงเริ่มรอไปพร้อมกับการเปิดหน้า ไม่รอให้หน้าโหลดเสร็จก่อน:
     // script ที่ถูกเพิ่มท้ายหน้า (เช่น Web Analytics ที่ Cloudflare แทรกให้) เลื่อนจังหวะ "โหลดเสร็จ" ออกไปจนเลยช่วงนั้นได้
-    const opened = page.goto(`${run.baseUrl}?demoNow=${SCENARIO.demoNow}#book`, { waitUntil: 'domcontentloaded' });
+    // โหลดหน้าใหม่ทั้งหน้า: ข้อมูลการจองโหลดไปแล้วตอนเปิดหน้าแรก ถ้าเปลี่ยนหน้าในแอปเฉย ๆ จะไม่มีสถานะกำลังโหลดให้ตรวจ
+    const opened = openFresh(page, `${run.baseUrl}?demoNow=${SCENARIO.demoNow}#book`);
     await Promise.all([waitForSelector(page, '.results[aria-busy="true"]'), opened]);
     await waitForText(page, 'ว่าง ', '#results-heading');
   });
@@ -777,6 +958,7 @@ async function rulesPageSeparatesAssumptions(run) {
 /** จอมือถือที่แคบที่สุดที่ยังมีใช้ (320 px) ตรวจโครงของหน้าหลักทุกหน้าโดยไม่เดินเส้นทางซ้ำ */
 const NARROWEST = { width: 320, height: 640 };
 const MAIN_ROUTES = [
+  { route: 'home', label: 'หน้าแรก', ready: '#home-title' },
   { route: 'my-bookings', label: 'การจองของฉัน', ready: '.lookup-form' },
   { route: 'staff', label: 'หน้าพนักงาน', ready: '.booking-table' },
   { route: 'rules', label: 'หน้ากติกา', ready: '#assumed-title' },

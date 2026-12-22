@@ -23,6 +23,8 @@ export class TestRun {
     this.axeAudits = [];
     this.screenshots = [];
     this.consoleErrors = [];
+    /** ที่อยู่ของแผนที่ Google ที่หน้าเว็บขอโหลด (ชุดทดสอบตอบด้วยหน้าแทน ดู ui-smoke.mjs) */
+    this.mapRequests = [];
     /** รหัสการจองที่ลูกค้าได้ในรอบนี้ ใช้ต่อในฝั่งพนักงาน */
     this.bookingCode = '';
   }

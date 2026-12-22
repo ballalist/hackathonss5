@@ -159,6 +159,11 @@ html {
     flex: none;
   }
 
+  /* หน้าแรกอยู่ในแถบล่างของมือถือเท่านั้น บนจอกว้างชื่อร้านที่มุมซ้ายพากลับหน้าแรก */
+  .app-nav__list > .app-nav__item--mobile {
+    @apply hidden;
+  }
+
   .app-nav__link {
     @apply min-h-tap w-auto flex-row gap-2 rounded-full px-3.5 text-sm;
   }
@@ -210,6 +215,11 @@ html {
 .app__main {
   @apply mx-auto w-full max-w-page flex-1 pb-12 pt-5 md:pb-16 md:pt-8;
   padding-inline: var(--gutter);
+}
+
+/* หน้าแรก: แต่ละส่วนมีพื้นเต็มความกว้างจอ และจัดเนื้อหาให้อยู่ในความกว้างของหน้าเอง (ดู landing.css) */
+.app__main--bleed {
+  @apply max-w-none p-0;
 }
 
 .page {

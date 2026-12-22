@@ -86,6 +86,33 @@ export function waitForGone(page, selector) {
 }
 
 /**
+ * รอจนส่วนที่ระบุเลื่อนมาอยู่ครึ่งบนของจอและหน้าหยุดเลื่อนแล้ว
+ * การเลื่อนแบบนุ่มนวลใช้เวลาหลายเฟรม จึงดูว่าตำแหน่งนิ่งติดกันหลายเฟรม ไม่ใช่รอเวลาตายตัว
+ */
+export function waitForScrolledTo(page, selector) {
+  return waitUntil(
+    page,
+    `หน้าเลื่อนมาที่ ${selector} แล้วหยุดนิ่ง`,
+    (target) =>
+      new Promise((resolve) => {
+        const STILL_FRAMES = 8;
+        let lastTop = Number.NaN;
+        let stillFrames = 0;
+        const tick = () => {
+          const top = document.querySelector(target)?.getBoundingClientRect().top ?? Number.NaN;
+          const isInUpperHalf = top >= 0 && top < window.innerHeight / 2;
+          stillFrames = isInUpperHalf && top === lastTop ? stillFrames + 1 : 0;
+          lastTop = top;
+          if (stillFrames >= STILL_FRAMES) resolve(true);
+          else requestAnimationFrame(tick);
+        };
+        tick();
+      }),
+    selector,
+  );
+}
+
+/**
  * กดแบบผู้ใช้: เลื่อนเป้าหมายมากลางจอ ตรวจว่าไม่มีส่วนอื่นบังจุดที่จะกด แล้วจึงกด
  * ถ้าถูกบัง (เช่น แถบบนที่ตรึงไว้ หรือการแจ้งเตือน) ถือว่าไม่ผ่าน เพราะผู้ใช้จริงก็กดไม่โดน
  */
@@ -249,6 +276,9 @@ export async function runAxe(page) {
       // ให้ axe โหลดล่วงหน้าเฉพาะสื่อ ไม่ดาวน์โหลด stylesheet มาอ่านเอง: ไม่มีกฎในชุดนี้ที่ใช้
       // และ CSP ของเว็บจริงจะบล็อกคำขอแบบนั้น จนขึ้นเป็น error ใน console ที่ไม่ได้มาจากเว็บ
       preload: { assets: ['media'] },
+      // ไม่ตรวจเข้าไปในกรอบของเว็บอื่น (แผนที่ Google บนหน้าแรก): เนื้อหาในนั้นไม่ใช่ของเว็บนี้
+      // สิ่งที่เป็นของเว็บนี้คือตัวกรอบ ซึ่งกฎ frame-title ยังตรวจว่ามีชื่อ
+      iframes: false,
     });
     return violations.map((violation) => ({
       id: violation.id,

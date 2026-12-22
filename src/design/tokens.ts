@@ -106,6 +106,7 @@ export const textPairs: ColorPair[] = [
   { name: 'คำว่าปิดบนวันที่ร้านปิด', foreground: palette.danger[700], background: palette.neutral[100] },
   { name: 'ปุ่มห้อง (keycap) และการแจ้งผล', foreground: WHITE, background: palette.neutral[900] },
   { name: 'จำนวนงานบนเมนู', foreground: palette.neutral[900], background: palette.warn[300] },
+  { name: 'ข้อความรองบนแถบเข้มของหน้าแรก', foreground: palette.neutral[300], background: palette.neutral[900] },
 ];
 
 /** คู่สีของขอบและกรอบโฟกัส ต้องได้อย่างน้อย 3:1 (WCAG 1.4.11) */

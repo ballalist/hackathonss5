@@ -1,6 +1,8 @@
 import { type ComponentType, useEffect, useRef } from 'react';
+import { cx } from './components/cx';
 import { BookingPage } from './features/customer/BookingPage';
 import { MyBookingsPage } from './features/customer/MyBookingsPage';
+import { LandingPage } from './features/landing/LandingPage';
 import { RulesPage } from './features/rules/RulesPage';
 import { AppFooter } from './features/shell/AppFooter';
 import { AppHeader } from './features/shell/AppHeader';
@@ -12,9 +14,10 @@ import { ClockProvider } from './state/ClockProvider';
 import { bookingApi } from './state/services';
 import { useSignedInStaff } from './state/staffSession';
 import { ToastProvider } from './state/ToastProvider';
-import { type Route, useHashRoute } from './state/useHashRoute';
+import { type Route, useHashRoute, useHashSection } from './state/useHashRoute';
 
 const PAGES: Record<Route, { title: string; Component: ComponentType }> = {
+  home: { title: 'ห้องประชุมให้เช่ารายชั่วโมง', Component: LandingPage },
   book: { title: 'จองห้องประชุม', Component: BookingPage },
   'my-bookings': { title: 'การจองของฉัน', Component: MyBookingsPage },
   staff: { title: 'หน้าพนักงาน', Component: StaffArea },
@@ -23,6 +26,7 @@ const PAGES: Record<Route, { title: string; Component: ComponentType }> = {
 
 function AppShell() {
   const route = useHashRoute();
+  const section = useHashSection();
   const isStaffSignedIn = useSignedInStaff() !== null;
   const mainRef = useRef<HTMLElement>(null);
   const shownRoute = useRef(route);
@@ -34,10 +38,12 @@ function AppShell() {
     document.title = `${title} · SPACEBAR`;
     if (shownRoute.current === route) return;
     shownRoute.current = route;
+    // หน้าที่เปิดมาที่ส่วนย่อย (เช่น #home/location) เลื่อนและย้ายโฟกัสไปที่ส่วนนั้นเอง
+    if (section) return;
     // เปลี่ยนหน้าแล้วพาโฟกัสไปที่เนื้อหาหลัก เพื่อให้ผู้ใช้คีย์บอร์ดไม่ต้องไล่ผ่านเมนูซ้ำ
     window.scrollTo(0, 0);
     mainRef.current?.focus({ preventScroll: true });
-  }, [route, title]);
+  }, [route, title, section]);
 
   return (
     <div className="app">
@@ -54,7 +60,8 @@ function AppShell() {
       </a>
       <AppHeader route={route} />
       <SimulatedClockNotice />
-      <main id="main" ref={mainRef} tabIndex={-1} className="app__main">
+      {/* หน้าแรกมีส่วนที่พื้นเต็มความกว้างจอ จึงจัดความกว้างของเนื้อหาเองในแต่ละส่วน */}
+      <main id="main" ref={mainRef} tabIndex={-1} className={cx('app__main', route === 'home' && 'app__main--bleed')}>
         <Component />
       </main>
       <AppFooter />

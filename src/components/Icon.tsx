@@ -98,6 +98,35 @@ const ICONS = {
   ),
   arrowRight: <path d="M5 12h14M13 6l6 6-6 6" />,
   arrowLeft: <path d="M19 12H5M11 6l-6 6 6 6" />,
+  home: <path d="M4 11.5 12 4l8 7.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z" />,
+  mapPin: (
+    <>
+      <path d="M12 21s7-6.2 7-11.6A7 7 0 0 0 5 9.4C5 14.8 12 21 12 21z" />
+      <circle cx="12" cy="9.5" r="2.5" />
+    </>
+  ),
+  navigation: <path d="M20 4 4 10.5l6.5 3L13.5 20z" />,
+  externalLink: <path d="M14 5h5v5M19 5l-8 8M17 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h4" />,
+  message: <path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-6.5L8 20v-4H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" />,
+  shieldCheck: (
+    <>
+      <path d="M12 3.5 19 6v5.2c0 4.3-2.8 7.7-7 9.3-4.2-1.6-7-5-7-9.3V6z" />
+      <path d="M9 11.8l2.2 2.2 3.8-4" />
+    </>
+  ),
+  banknote: (
+    <>
+      <rect x="3" y="6.5" width="18" height="11" rx="2" />
+      <circle cx="12" cy="12" r="2.3" />
+      <path d="M6.5 10v4M17.5 10v4" />
+    </>
+  ),
+  smartphone: (
+    <>
+      <rect x="7" y="3" width="10" height="18" rx="2" />
+      <path d="M11 17.5h2" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof ICONS;

@@ -36,6 +36,8 @@ export default {
         xl: ['1.25rem', { lineHeight: '1.75rem' }],
         '2xl': ['1.5rem', { lineHeight: '2rem' }],
         '3xl': ['1.875rem', { lineHeight: '2.375rem' }],
+        /** หัวข้อใหญ่ของหน้าแรกบนจอกว้างเท่านั้น */
+        '4xl': ['2.5rem', { lineHeight: '3.25rem' }],
       },
       borderRadius,
       boxShadow,

@@ -1,0 +1,105 @@
+/* หน้าแรก (landing)
+   แต่ละส่วนมีพื้นเต็มความกว้างจอ เนื้อหาอยู่ใน .landing-container ซึ่งกว้างและเว้นขอบเท่าหน้าอื่นของแอป
+   โครงของแต่ละส่วนเขียนด้วย utility ของ Tailwind ใน JSX ส่วนที่ใช้ซ้ำหลายที่รวมไว้ในไฟล์นี้ */
+
+.landing-container {
+  @apply mx-auto w-full max-w-page;
+  padding-inline: var(--gutter);
+}
+
+.landing-section {
+  @apply py-10 md:py-16;
+}
+
+/* ส่วนที่พื้นเป็นสีขาว สลับกับส่วนที่ใช้สีพื้นของหน้า */
+.landing-section--card {
+  @apply border-y border-line bg-white;
+}
+
+/* ---------- หัวข้อ ---------- */
+
+.landing-hero__title {
+  @apply mt-4 text-3xl font-bold lg:text-4xl;
+  letter-spacing: -0.015em;
+}
+
+.landing-eyebrow {
+  @apply mb-1 text-sm font-semibold text-primary-700;
+}
+
+.landing-title {
+  @apply text-2xl font-bold md:text-3xl;
+  letter-spacing: -0.01em;
+  /* เลื่อนมาที่หัวข้อแล้วเว้นระยะจากขอบบนของจอ (บนจอกว้างนับต่อจากแถบบนที่ตรึงไว้) */
+  scroll-margin-top: 1.5rem;
+}
+
+.landing-lead {
+  @apply mt-2 max-w-[62ch] text-ink-soft md:text-lg;
+}
+
+/* ---------- ปุ่มและลิงก์ ---------- */
+
+/* ปุ่มหลักของหน้าแรก สูงกว่าปุ่มทั่วไปหนึ่งขั้น */
+.landing-cta {
+  @apply min-h-[3.25rem] px-6 text-lg;
+}
+
+/* ทางลัดไปส่วนอื่นของหน้า */
+.landing-jump {
+  @apply inline-flex min-h-tap items-center rounded-full border border-slate-300 bg-white px-4 text-sm font-medium text-ink no-underline transition-colors duration-fast;
+}
+
+.landing-jump:hover {
+  @apply border-primary-600 bg-primary-50 text-primary-800;
+}
+
+/* ---------- ภาพ ---------- */
+
+/* กรอบภาพ: สีพื้นแสดงระหว่างรอภาพโหลด ขนาดของกรอบกำหนดจากสัดส่วนที่ใส่มากับกรอบ ภาพจึงไม่ดันหน้าตอนโหลดเสร็จ */
+.landing-photo {
+  @apply relative overflow-hidden bg-surface-muted;
+}
+
+/* ป้ายบอกว่าเป็นภาพประกอบ พื้นทึบเพื่อให้อ่านได้ไม่ว่าภาพข้างหลังจะสว่างหรือมืด */
+.landing-photo__tag {
+  @apply absolute bottom-2 left-2 rounded-md bg-slate-900 px-2 py-0.5 text-xs font-medium text-white;
+}
+
+/* ---------- ขั้นตอนและจุดเด่น ---------- */
+
+.landing-step__number {
+  @apply flex h-10 w-10 flex-none items-center justify-center rounded-full bg-primary-700 text-lg font-bold tabular-nums text-white;
+}
+
+.landing-feature__icon {
+  @apply flex h-11 w-11 items-center justify-center rounded border border-primary-200 bg-primary-50 text-primary-800;
+}
+
+/* ---------- ที่ตั้งและแผนที่ ---------- */
+
+.landing-info__icon {
+  @apply flex h-10 w-10 flex-none items-center justify-center rounded-full bg-primary-50 text-primary-800;
+}
+
+/* กรอบของแผนที่: สัดส่วนตายตัว หน้าจึงไม่ขยับตอนแผนที่โหลดเสร็จ
+   บนมือถือไม่ให้สูงเกินครึ่งจอ เพราะแผนที่รับการลากนิ้วไว้เอง ต้องเหลือที่นอกแผนที่ให้เลื่อนหน้าต่อได้
+   บนเดสก์ท็อปสูงเท่าการ์ดข้อมูลที่อยู่ข้างกัน */
+.landing-map {
+  @apply relative aspect-[4/3] overflow-hidden rounded-lg border border-line bg-surface-muted shadow-card md:aspect-[16/9] lg:aspect-auto lg:min-h-[26rem];
+}
+
+.landing-map__placeholder {
+  @apply absolute inset-0 flex flex-col items-center justify-center gap-2 p-6 text-center text-sm text-ink-soft;
+}
+
+/* ---------- แถบปิดท้าย ---------- */
+
+.landing-closing {
+  @apply bg-slate-900 text-white;
+}
+
+/* กรอบโฟกัสสีฟ้าของแอปเห็นไม่ชัดบนพื้นเข้ม จึงใช้สีขาว */
+.landing-closing :focus-visible {
+  outline-color: theme('colors.white');
+}

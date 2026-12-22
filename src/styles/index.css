@@ -18,5 +18,6 @@
 @import './shell.css';
 @import './customer.css';
 @import './staff.css';
+@import './landing.css';
 
 @import 'tailwindcss/utilities';
