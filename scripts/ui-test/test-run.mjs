@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
-import { auditLayout, runAxe } from './browser.mjs';
+import { auditLayout, freezeEndlessMotion, runAxe, waitForMotionSettled } from './browser.mjs';
 
 /** เวลาให้หน้าต่างและการแจ้งเตือนเคลื่อนไหวเสร็จก่อนเก็บภาพ */
 const SETTLE_MS = 350;
@@ -29,12 +29,16 @@ export class TestRun {
     this.bookingCode = '';
   }
 
-  /** รันรายการตรวจหนึ่งข้อ ข้อที่ไม่ผ่านถูกบันทึกพร้อมภาพหน้าจอตอนนั้น แล้วทำข้อต่อไป */
+  /**
+   * รันรายการตรวจหนึ่งข้อ ข้อที่ไม่ผ่านถูกบันทึกพร้อมภาพหน้าจอตอนนั้น แล้วทำข้อต่อไป
+   * ข้อที่วัดค่าได้คืนข้อความสั้น ๆ (เช่น ค่าต่ำสุดที่วัดได้) รายงานจะแสดงข้อความนั้นคู่กับผล
+   */
   async check(name, body) {
     try {
-      await body();
-      this.checks.push({ name, ok: true, detail: '' });
-      console.log(`  ✓ ${name}`);
+      const measured = await body();
+      const note = typeof measured === 'string' ? measured : '';
+      this.checks.push({ name, ok: true, detail: '', note });
+      console.log(`  ✓ ${name}${note ? `\n      ${note}` : ''}`);
     } catch (error) {
       const detail = String(error instanceof Error ? error.message : error).split('\n')[0];
       this.checks.push({ name, ok: false, detail });
@@ -45,6 +49,8 @@ export class TestRun {
 
   /** ตรวจโครงหน้าและการเข้าถึงของสิ่งที่อยู่บนจอตอนนี้ (axe: false = ตรวจเฉพาะโครงหน้า) */
   async inspect(label, { axe = true } = {}) {
+    // ชิ้นที่กำลังลอยขึ้นมายังโปร่งแสงและยังไม่เข้าที่ ผลตรวจสีและขนาดจะคลาด จึงรอให้เล่นจบก่อน
+    await waitForMotionSettled(this.page);
     this.layoutAudits.push({ label, ...(await auditLayout(this.page)) });
     if (axe) this.axeAudits.push({ label, violations: await runAxe(this.page) });
   }
@@ -60,6 +66,12 @@ export class TestRun {
     // ภาพเต็มหน้าเก็บจากต้นหน้า มิฉะนั้นแถบเมนูที่ตรึงไว้จะถูกวาดคาอยู่กลางภาพตรงตำแหน่งที่เลื่อนค้างไว้
     const scrollY = fullPage ? await this.page.evaluate(() => window.scrollY) : 0;
     if (scrollY > 0) await this.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    // เมาส์ค้างอยู่ตรงจุดที่กดครั้งล่าสุด ชิ้นที่บังเอิญเลื่อนมาอยู่ใต้เมาส์จะแสดงสภาพตอนชี้ (เช่น การ์ดห้องยกตัวขึ้น)
+    // จึงย้ายเมาส์ไปมุมจอก่อน ภาพทุกภาพจึงเป็นสภาพปกติของหน้า
+    await this.page.mouse.move(0, 0);
+    // ภาพเคลื่อนไหวที่มีจุดจบต้องเล่นจบ และภาพเคลื่อนไหวที่เล่นวน (หน้าแรก) หยุดไว้ที่จุดเริ่มต้น ภาพจึงเหมือนเดิมทุกครั้งที่รัน
+    await waitForMotionSettled(this.page);
+    const resumeMotion = await freezeEndlessMotion(this.page);
     await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
     const file = `${this.viewport.name}-${name}.png`;
     // ภาพเต็มหน้าบนจอที่เมนูหลักเป็นแถบล่างตรึงกับจอ (มือถือ): ขยายจอให้สูงเท่าหน้าก่อนเก็บภาพ แถบจึงอยู่ท้ายภาพ
@@ -71,11 +83,15 @@ export class TestRun {
         const nav = document.querySelector('.app-nav');
         return nav !== null && getComputedStyle(nav).position === 'fixed';
       }));
-    await this.page.screenshot({
-      path: path.join(this.screenshotDir, file),
-      fullPage,
-      captureBeyondViewport: !hasFixedBottomBar,
-    });
+    try {
+      await this.page.screenshot({
+        path: path.join(this.screenshotDir, file),
+        fullPage,
+        captureBeyondViewport: !hasFixedBottomBar,
+      });
+    } finally {
+      await resumeMotion();
+    }
     if (scrollY > 0) await this.page.evaluate((top) => window.scrollTo({ top, behavior: 'instant' }), scrollY);
     this.screenshots.push({ file, name });
   }

@@ -1,6 +1,14 @@
 /* หน้าแรก (landing)
    แต่ละส่วนมีพื้นเต็มความกว้างจอ เนื้อหาอยู่ใน .landing-container ซึ่งกว้างและเว้นขอบเท่าหน้าอื่นของแอป
-   โครงของแต่ละส่วนเขียนด้วย utility ของ Tailwind ใน JSX ส่วนที่ใช้ซ้ำหลายที่รวมไว้ในไฟล์นี้ */
+   โครงของแต่ละส่วนเขียนด้วย utility ของ Tailwind ใน JSX ส่วนที่ใช้ซ้ำหลายที่รวมไว้ในไฟล์นี้
+   ไฟล์นี้กำหนดหน้าตาตอนอยู่นิ่ง การเคลื่อนไหวทั้งหมดอยู่ใน landing-effects.css */
+
+.landing {
+  @apply flex flex-col;
+  /* ชั้นตกแต่งและชิ้นที่ขยับตอนเลื่อนยื่นเลยขอบจอได้ จึงตัดส่วนที่เลยออก
+     ใช้ clip ไม่ใช่ hidden เพราะ hidden ทำให้ส่วนนี้กลายเป็นกล่องเลื่อน แล้วการเคลื่อนไหวที่ผูกกับการเลื่อนของหน้าจะไม่ทำงาน */
+  overflow-x: clip;
+}
 
 .landing-container {
   @apply mx-auto w-full max-w-page;
@@ -16,22 +24,373 @@
   @apply border-y border-line bg-white;
 }
 
-/* ---------- หัวข้อ ---------- */
+/* แถบบอกว่าเลื่อนมาถึงไหนของหน้า: ซ่อนไว้ก่อน landing-effects.css เปิดให้เฉพาะเบราว์เซอร์ที่รองรับ */
+.landing-progress {
+  @apply pointer-events-none fixed inset-x-0 top-0 z-progress hidden h-[3px];
+  background-image: linear-gradient(
+    90deg,
+    theme('colors.primary.500'),
+    theme('colors.cta.500'),
+    theme('colors.done.500')
+  );
+  transform-origin: left center;
+}
+
+/* ---------- แผ่นกระจกบนภาพพื้นหลัง ----------
+   ข้อความที่อยู่เหนือภาพพื้นหลังต้องอยู่บนแผ่นนี้เสมอ: ชั้นสีเข้มทึบพอให้อ่านได้แม้ภาพข้างหลังจะขาวล้วน
+   (ความทึบกำหนดใน src/design/tokens.ts และ tokens.test.ts ตรวจความต่างสีของกรณีนั้น)
+   เบราว์เซอร์ที่ไม่รองรับ backdrop-filter ได้แผ่นสีเข้มโปร่งแสงแทน ข้อความยังอ่านได้เท่าเดิม */
+
+.landing-glass {
+  background-color: theme('colors.glass.tint');
+  border: 1px solid theme('colors.glass.line');
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  backdrop-filter: blur(18px) saturate(170%);
+  box-shadow:
+    0 28px 70px -30px rgb(2 6 23 / 0.85),
+    inset 0 1px 0 rgb(255 255 255 / 0.14);
+}
+
+/* ---------- ภาพ ----------
+   กลุ่มนี้ต้องอยู่ก่อนส่วนแรกและแถบปิดท้าย ซึ่งใช้กรอบภาพเดียวกันเป็นพื้นหลังแล้วทับตำแหน่งของกรอบและของป้าย */
+
+/* กรอบภาพ: สีพื้นแสดงระหว่างรอภาพโหลด ขนาดของกรอบกำหนดจากสัดส่วนที่ใส่มากับกรอบ ภาพจึงไม่ดันหน้าตอนโหลดเสร็จ
+   ตัดภาพที่ขอบกรอบด้วย clip (เบราว์เซอร์เก่าใช้ hidden) เหตุผลเดียวกับ .landing ด้านบน */
+.landing-photo {
+  @apply relative bg-surface-muted;
+  overflow: hidden;
+  overflow: clip;
+}
+
+/* ป้ายบอกว่าเป็นภาพประกอบ พื้นทึบเพื่อให้อ่านได้ไม่ว่าภาพข้างหลังจะสว่างหรือมืด */
+.landing-photo__tag {
+  @apply absolute bottom-2 left-2 rounded-md bg-slate-900 px-2 py-0.5 text-xs font-medium text-white;
+}
+
+/* ---------- ส่วนแรก (hero) ---------- */
+
+.landing-hero {
+  @apply relative isolate flex flex-col bg-slate-950 text-white;
+  /* ความสูงของแถบบนและแถบเมนูล่างที่อยู่บนจอพร้อมกับส่วนแรก: ส่วนแรกสูงเท่าที่เหลือของจอพอดี */
+  --landing-chrome: calc(var(--tabbar-height) + 3.5rem);
+  min-height: 34rem;
+  min-height: max(34rem, calc(100vh - var(--landing-chrome)));
+  min-height: max(34rem, calc(100svh - var(--landing-chrome)));
+}
+
+/* เส้นแสงที่ขอบล่างของส่วนแรก */
+.landing-hero::after {
+  content: '';
+  @apply pointer-events-none absolute inset-x-0 bottom-0 z-10 h-px;
+  background-image: linear-gradient(
+    90deg,
+    transparent,
+    theme('colors.primary.300') 30%,
+    theme('colors.cta.300') 70%,
+    transparent
+  );
+}
+
+/* กรอบของภาพพื้นหลัง: คลุมทั้งส่วนแรกและอยู่ใต้เนื้อหา ชั้นตกแต่งทั้งหมดอยู่ในกรอบนี้และถูกตัดที่ขอบกรอบ */
+.landing-hero__stage,
+.landing-closing__stage {
+  @apply pointer-events-none absolute inset-0 z-0 bg-slate-950;
+}
+
+/* ภาพสูงกว่ากรอบเล็กน้อย เผื่อระยะให้ภาพเลื่อนช้ากว่าหน้าตอนผู้ใช้เลื่อน */
+.landing-hero__media {
+  @apply absolute inset-x-0;
+  top: -8%;
+  bottom: -8%;
+}
+
+.landing-hero__image {
+  @apply h-full w-full object-cover;
+  /* จอแนวตั้งเห็นภาพเพียงแถบกลาง จึงเลื่อนจุดครอบไปทางขวาให้เห็นผนังกระจก */
+  object-position: 64% 50%;
+}
+
+/* ชั้นคลุมภาพ: ปรับโทนภาพให้เข้ากับสีของแอป มืดลงที่ขอบบนและขอบล่างให้ต่อกับส่วนข้างเคียง
+   (การอ่านข้อความไม่ได้พึ่งชั้นนี้ ข้อความอยู่บนแผ่นกระจกซึ่งทึบพอด้วยตัวเอง) */
+.landing-hero__veil {
+  @apply absolute inset-0;
+  background-image:
+    linear-gradient(180deg, rgb(2 6 23 / 0.45) 0%, rgb(2 6 23 / 0.08) 30%, rgb(2 6 23 / 0.18) 60%, rgb(2 6 23 / 0.72) 100%),
+    linear-gradient(90deg, rgb(8 47 73 / 0.55) 0%, rgb(8 47 73 / 0) 65%);
+}
+
+/* เม็ดเกรนละเอียดบนภาพ: ภาพต้นฉบับกว้าง 1280 px จึงถูกขยายบนจอใหญ่ เกรนช่วยให้ภาพที่ขยายดูไม่เบลอเรียบ
+   ลายเกรนเป็น SVG ฝังในไฟล์ CSS (ไม่มีไฟล์ภาพเพิ่ม และนโยบาย CSP ของเว็บอนุญาตภาพแบบ data: อยู่แล้ว) */
+.landing-hero__veil::after,
+.landing-closing__veil::after {
+  content: '';
+  @apply absolute inset-0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  mix-blend-mode: overlay;
+  opacity: 0.22;
+}
+
+/* แสงสีสามดวงเหนือภาพ */
+.landing-hero__aurora {
+  @apply absolute inset-0;
+}
+
+.landing-hero__aurora > span {
+  @apply absolute rounded-full;
+  mix-blend-mode: screen;
+}
+
+.landing-hero__aurora > span:nth-child(1) {
+  top: -32vmax;
+  left: -22vmax;
+  width: 62vmax;
+  height: 62vmax;
+  background-image: radial-gradient(closest-side, rgb(56 189 248 / 0.5), transparent);
+}
+
+.landing-hero__aurora > span:nth-child(2) {
+  right: -18vmax;
+  bottom: -30vmax;
+  width: 54vmax;
+  height: 54vmax;
+  background-image: radial-gradient(closest-side, rgb(52 211 153 / 0.42), transparent);
+}
+
+.landing-hero__aurora > span:nth-child(3) {
+  top: -20vmax;
+  right: 12%;
+  width: 40vmax;
+  height: 40vmax;
+  background-image: radial-gradient(closest-side, rgb(167 139 250 / 0.36), transparent);
+}
+
+/* เนื้อหาของส่วนแรก: มือถือวางแผ่นกระจกไว้ด้านล่าง เหลือภาพให้เห็นด้านบน จอกว้างวางแผ่นกระจกทางซ้าย เห็นภาพทางขวา */
+.landing-hero__layout {
+  @apply relative z-10 grid flex-1 content-end gap-3 lg:content-center lg:items-end lg:gap-10;
+  padding-top: clamp(3rem, 14vh, 7rem);
+  padding-bottom: 4.5rem;
+}
+
+@media screen(lg) {
+  .landing-hero__layout {
+    grid-template-columns: minmax(0, 40rem) minmax(0, 1fr);
+    padding-top: 4rem;
+    padding-bottom: 6rem;
+  }
+}
+
+.landing-hero__card {
+  @apply relative min-w-0 max-w-[40rem] rounded-[1.5rem] p-5 sm:p-8 lg:rounded-[2rem] lg:p-10;
+}
+
+/* เส้นแสงที่ขอบของแผ่นกระจก: วาดเฉพาะเส้นขอบ (ตัดเนื้อในออกด้วย mask) จึงไม่ทำให้พื้นใต้ข้อความสว่างขึ้น */
+.landing-hero__card::before {
+  content: '';
+  @apply pointer-events-none absolute rounded-[inherit];
+  inset: -1px;
+  padding: 1.5px;
+  background-image: conic-gradient(
+    from var(--landing-angle, 20deg),
+    transparent 0 58%,
+    theme('colors.primary.300') 72%,
+    theme('colors.cta.300') 82%,
+    transparent 94%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+
+.landing-hero__pill {
+  @apply inline-flex items-center gap-2 rounded-full border border-glass-line bg-glass-fill px-3 py-1 text-sm font-semibold text-white;
+}
+
+.landing-hero__pill > .icon {
+  @apply text-cta-300;
+}
 
 .landing-hero__title {
-  @apply mt-4 text-3xl font-bold lg:text-4xl;
+  @apply mt-4 text-3xl font-bold text-white sm:text-4xl xl:text-5xl;
   letter-spacing: -0.015em;
 }
 
+/* คำเน้นของหัวข้อ: เบราว์เซอร์ที่ตัดพื้นตามรูปตัวอักษรไม่ได้ ได้สีฟ้าอ่อนสีเดียว */
+.landing-hero__accent {
+  @apply text-primary-200;
+}
+
+@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+  .landing-hero__accent {
+    /* สีแรกกับสีสุดท้ายเป็นสีเดียวกัน ลายจึงต่อเนื่องเมื่อเลื่อนวนในภาพเคลื่อนไหว */
+    background-image: linear-gradient(
+      90deg,
+      theme('colors.white'),
+      theme('colors.primary.200') 30%,
+      theme('colors.cta.200') 65%,
+      theme('colors.white')
+    );
+    background-size: 200% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    /* เผื่อพื้นให้สระบนและวรรณยุกต์ของภาษาไทย มิฉะนั้นส่วนที่เลยกรอบตัวอักษรจะไม่ได้สี */
+    padding-block: 0.2em;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+}
+
+/* โหมดสีที่ระบบบังคับ (เช่น High Contrast ของ Windows): ใช้สีข้อความของระบบ */
+@media (forced-colors: active) {
+  .landing-hero__accent {
+    background-image: none;
+    color: CanvasText;
+  }
+}
+
+.landing-hero__lead {
+  @apply mt-3 max-w-[46ch] text-base text-slate-200 sm:text-lg;
+}
+
+.landing-hero__actions {
+  @apply mt-6 flex flex-col gap-3 xs:flex-row xs:flex-wrap;
+}
+
+/* ตัวเลขสรุป: มือถือเรียงสามช่องใต้แผ่นกระจก จอกว้างเป็นแผ่นเล็กลอยอยู่ทางขวาเหนือภาพ */
+.landing-hero__stats {
+  @apply grid min-w-0 max-w-[40rem] grid-cols-3 gap-2 sm:gap-3 lg:flex lg:w-60 lg:flex-col lg:justify-self-end;
+}
+
+.landing-hero__stat {
+  @apply flex min-w-0 flex-col rounded-xl px-2.5 py-2.5 xs:px-3 sm:px-4 sm:py-3;
+}
+
+@media screen(lg) {
+  .landing-hero__stat:nth-child(1) {
+    translate: -3rem 0;
+  }
+
+  .landing-hero__stat:nth-child(3) {
+    translate: -1.5rem 0;
+  }
+}
+
+.landing-hero__stat-value {
+  @apply whitespace-nowrap text-lg font-bold tabular-nums text-white xs:text-xl lg:text-2xl;
+}
+
+.landing-hero__stat-label {
+  @apply text-xs text-slate-200 sm:text-sm;
+}
+
+/* ป้าย "ภาพประกอบ" ของภาพพื้นหลัง: อยู่เหนือชั้นตกแต่ง ที่มุมล่างซ้ายแนวเดียวกับเนื้อหา */
+.landing-hero__tag,
+.landing-closing__tag {
+  left: var(--gutter);
+  bottom: 1.375rem;
+  z-index: 2;
+}
+
+/* ปุ่มหยุดและเล่นภาพเคลื่อนไหว พื้นทึบเหมือนป้ายภาพประกอบ จึงอ่านได้ไม่ว่าภาพข้างหลังเป็นอย่างไร
+   แสดงเสมอ: ผู้ที่ตั้งระบบให้ลดการเคลื่อนไหวเห็นหน้านิ่งเป็นค่าเริ่มต้น และกดปุ่มนี้เมื่ออยากดูภาพเคลื่อนไหว */
+.landing-motion-toggle {
+  @apply absolute z-20 inline-flex min-h-tap cursor-pointer items-center gap-2 rounded-full border border-slate-600 bg-slate-900 px-3.5 text-sm font-medium text-white transition-colors duration-fast;
+  right: var(--gutter);
+  bottom: 0.75rem;
+  touch-action: manipulation;
+}
+
+.landing-motion-toggle:hover {
+  @apply border-slate-400 bg-slate-800;
+}
+
+@media screen(md) {
+  /* แถบบนที่ตรึงไว้ กับครึ่งล่างของแถบทางลัดที่ยื่นพ้นขอบล่างของส่วนแรก: จอแรกเห็นแถบทางลัดครบ */
+  .landing-hero {
+    --landing-chrome: calc(var(--header-height) + 2rem);
+  }
+
+  /* แถบทางลัดทับขอบล่างของส่วนแรกครึ่งหนึ่ง ป้ายและปุ่มจึงขยับขึ้นให้พ้น */
+  .landing-hero__tag {
+    bottom: 3.25rem;
+  }
+
+  .landing-motion-toggle {
+    bottom: 2.625rem;
+  }
+}
+
+/* กรอบโฟกัสสีฟ้าของแอปเห็นไม่ชัดบนภาพและแผ่นกระจก จึงใช้สีขาว */
+.landing-hero :focus-visible,
+.landing-closing :focus-visible {
+  outline-color: theme('colors.white');
+}
+
+/* ปุ่มนี้อยู่บนภาพโดยตรง ไม่ได้อยู่บนแผ่นกระจก: เงาเข้มทั้งด้านในและด้านนอกของกรอบโฟกัสสีขาว
+   ทำให้กรอบเห็นชัดแม้ภาพตรงนั้นสว่าง (กรอบกว้าง 3px ห่างจากปุ่ม 2px เงาจึงแผ่ออกไป 7px) */
+.landing-motion-toggle:focus-visible {
+  box-shadow: 0 0 0 7px rgb(2 6 23 / 0.85);
+}
+
+/* ---------- แถบทางลัดไปส่วนอื่นของหน้า ----------
+   มือถือ: แถบสีขาวต่อจากส่วนแรก ลิงก์ขึ้นบรรทัดใหม่ได้
+   จอกว้าง: แคปซูลลอยทับขอบล่างของส่วนแรกครึ่งหนึ่ง */
+
+.landing-dock {
+  @apply relative z-10 border-b border-line bg-white py-3;
+  padding-inline: var(--gutter);
+}
+
+.landing-dock__list {
+  @apply mx-auto flex max-w-page flex-wrap gap-2;
+}
+
+@media screen(md) {
+  .landing-dock {
+    @apply mx-auto -mt-7 w-fit rounded-full border border-line p-1.5 shadow-raised;
+  }
+
+  .landing-dock__list {
+    @apply flex-nowrap gap-1;
+  }
+
+  .landing-dock .landing-jump {
+    @apply border-transparent;
+  }
+}
+
+/* ---------- หัวข้อ ---------- */
+
 .landing-eyebrow {
-  @apply mb-1 text-sm font-semibold text-primary-700;
+  @apply mb-1 flex items-center gap-2 text-sm font-semibold text-primary-700;
+}
+
+/* ขีดไล่สีนำหน้าคำกำกับ */
+.landing-eyebrow::before {
+  content: '';
+  @apply h-[3px] w-7 flex-none rounded-full;
+  background-image: linear-gradient(90deg, theme('colors.primary.500'), theme('colors.cta.500'));
+  transform-origin: left center;
 }
 
 .landing-title {
   @apply text-2xl font-bold md:text-3xl;
   letter-spacing: -0.01em;
-  /* เลื่อนมาที่หัวข้อแล้วเว้นระยะจากขอบบนของจอ (บนจอกว้างนับต่อจากแถบบนที่ตรึงไว้) */
-  scroll-margin-top: 1.5rem;
+  /* เลื่อนมาที่หัวข้อแล้วเว้นระยะจากขอบบนของจอ ให้เห็นคำกำกับที่อยู่เหนือหัวข้อครบทั้งบรรทัด
+     และไม่ถูกแถบความคืบหน้าที่ขอบบนของจอทับ */
+  scroll-margin-top: 3.75rem;
+}
+
+@media screen(md) {
+  /* จอกว้าง: ระยะนี้นับต่อจากแถบบนที่ตรึงไว้ ซึ่งเผื่อที่ให้คำกำกับไว้แล้ว */
+  .landing-title {
+    scroll-margin-top: 1.5rem;
+  }
 }
 
 .landing-lead {
@@ -45,6 +404,37 @@
   @apply min-h-[3.25rem] px-6 text-lg;
 }
 
+/* ปุ่มจองบนภาพพื้นหลัง: มีแสงเรืองรอบปุ่ม และแถบแสงที่กวาดผ่านตอนชี้ (landing-effects.css)
+   แถบแสงทำให้พื้นปุ่มสว่างขึ้นชั่วครู่ ความทึบของแถบ (tokens.ts: glass.sheen) จึงจำกัดไว้ให้ตัวอักษรยังอ่านได้
+   ตอนอยู่นิ่ง แถบแสงอยู่นอกขอบซ้ายของปุ่มและถูกตัดออก */
+.landing-cta--glow {
+  @apply relative overflow-hidden;
+  box-shadow:
+    0 12px 32px -10px rgb(16 185 129 / 0.7),
+    inset 0 0 0 1px rgb(110 231 183 / 0.4);
+}
+
+.landing-cta--glow::after {
+  content: '';
+  @apply pointer-events-none absolute inset-y-0;
+  left: -50%;
+  width: 40%;
+  background-image: linear-gradient(100deg, transparent, theme('colors.glass.sheen'), transparent);
+  transform: skewX(-18deg);
+}
+
+/* ปุ่มรองบนแผ่นกระจก
+   position: relative ทำให้ปุ่มนี้ถูกวาดทับแสงเรืองของปุ่มจองที่อยู่ข้างกัน ตัวอักษรของปุ่มนี้จึงไม่ถูกแสงสีเขียวย้อม
+   (แสงยังมองทะลุพื้นโปร่งแสงของปุ่มได้ ชุดทดสอบวัดความต่างสีในจังหวะที่แสงสว่างที่สุดด้วย) */
+.landing-cta--glass {
+  @apply relative border-glass-line bg-glass-fill text-white shadow-none;
+}
+
+.landing-cta--glass:hover {
+  @apply bg-glass-fill-hover text-white;
+  border-color: rgb(255 255 255 / 0.5);
+}
+
 /* ทางลัดไปส่วนอื่นของหน้า */
 .landing-jump {
   @apply inline-flex min-h-tap items-center rounded-full border border-slate-300 bg-white px-4 text-sm font-medium text-ink no-underline transition-colors duration-fast;
@@ -54,22 +444,64 @@
   @apply border-primary-600 bg-primary-50 text-primary-800;
 }
 
-/* ---------- ภาพ ---------- */
+/* ---------- ห้อง ขั้นตอน และจุดเด่น ---------- */
 
-/* กรอบภาพ: สีพื้นแสดงระหว่างรอภาพโหลด ขนาดของกรอบกำหนดจากสัดส่วนที่ใส่มากับกรอบ ภาพจึงไม่ดันหน้าตอนโหลดเสร็จ */
-.landing-photo {
-  @apply relative overflow-hidden bg-surface-muted;
+.landing-room {
+  @apply flex w-full flex-col rounded-lg border border-line bg-white shadow-card transition-[box-shadow,border-color] duration-enter;
+  overflow: hidden;
+  overflow: clip;
 }
 
-/* ป้ายบอกว่าเป็นภาพประกอบ พื้นทึบเพื่อให้อ่านได้ไม่ว่าภาพข้างหลังจะสว่างหรือมืด */
-.landing-photo__tag {
-  @apply absolute bottom-2 left-2 rounded-md bg-slate-900 px-2 py-0.5 text-xs font-medium text-white;
+/* การ์ดห้องเด่นขึ้นเมื่อชี้ เฉพาะอุปกรณ์ที่ชี้ได้จริง (การยกตัวของการ์ดอยู่ใน landing-effects.css) */
+@media (hover: hover) {
+  .landing-room:hover {
+    @apply border-primary-300 shadow-raised;
+  }
 }
 
-/* ---------- ขั้นตอนและจุดเด่น ---------- */
+.landing-step {
+  @apply relative flex gap-4 rounded-lg border border-line bg-canvas p-4 sm:p-5 md:flex-col md:gap-3;
+}
+
+/* เส้นเชื่อมไปขั้นถัดไป ลากในช่องว่างระหว่างการ์ด: แนวตั้งบนมือถือ แนวนอนบนจอกว้าง
+   ตำแหน่งคิดจากระยะขอบในของการ์ดบวกครึ่งหนึ่งของวงเลข (1.25rem) */
+.landing-step:not(:last-child)::after {
+  content: '';
+  @apply pointer-events-none absolute top-full h-4 w-0.5;
+  left: calc(1rem + 1.25rem - 1px);
+  background-image: linear-gradient(180deg, theme('colors.primary.400'), theme('colors.cta.400'));
+}
+
+@media screen(sm) {
+  .landing-step:not(:last-child)::after {
+    left: calc(1.25rem + 1.25rem - 1px);
+  }
+}
+
+@media screen(md) {
+  .landing-step:not(:last-child)::after {
+    @apply left-full h-0.5 w-5;
+    top: calc(1.25rem + 1.25rem - 1px);
+    background-image: linear-gradient(90deg, theme('colors.primary.400'), theme('colors.cta.400'));
+  }
+}
 
 .landing-step__number {
-  @apply flex h-10 w-10 flex-none items-center justify-center rounded-full bg-primary-700 text-lg font-bold tabular-nums text-white;
+  @apply flex h-10 w-10 flex-none items-center justify-center rounded-full text-lg font-bold tabular-nums text-white;
+  background-image: linear-gradient(135deg, theme('colors.primary.700'), theme('colors.cta.700'));
+}
+
+.landing-feature {
+  @apply relative rounded-lg border border-line bg-white p-4 shadow-card sm:p-5;
+  overflow: hidden;
+  overflow: clip;
+}
+
+/* แถบไล่สีที่ขอบบนของการ์ดจุดเด่น */
+.landing-feature::before {
+  content: '';
+  @apply absolute inset-x-0 top-0 h-1;
+  background-image: linear-gradient(90deg, theme('colors.primary.500'), theme('colors.cta.500'));
 }
 
 .landing-feature__icon {
@@ -96,10 +528,44 @@
 /* ---------- แถบปิดท้าย ---------- */
 
 .landing-closing {
-  @apply bg-slate-900 text-white;
+  @apply relative isolate bg-slate-950 text-white;
+  overflow: hidden;
+  overflow: clip;
 }
 
-/* กรอบโฟกัสสีฟ้าของแอปเห็นไม่ชัดบนพื้นเข้ม จึงใช้สีขาว */
-.landing-closing :focus-visible {
-  outline-color: theme('colors.white');
+.landing-closing__media {
+  @apply absolute inset-x-0;
+  top: -12%;
+  bottom: -12%;
+}
+
+.landing-closing__image {
+  @apply h-full w-full object-cover;
+}
+
+.landing-closing__veil {
+  @apply absolute inset-0;
+  background-image:
+    linear-gradient(180deg, rgb(2 6 23 / 0.55) 0%, rgb(2 6 23 / 0.2) 50%, rgb(2 6 23 / 0.6) 100%),
+    linear-gradient(90deg, rgb(8 47 73 / 0.45), rgb(6 78 59 / 0.3));
+}
+
+.landing-closing__layout {
+  @apply relative z-10 flex justify-center py-14 md:py-24;
+}
+
+.landing-closing__card {
+  @apply flex w-full max-w-3xl flex-col items-center gap-6 rounded-[1.5rem] px-5 py-8 text-center sm:px-10 sm:py-10 lg:rounded-[2rem];
+}
+
+.landing-closing__title {
+  @apply text-2xl font-bold text-white md:text-3xl;
+}
+
+.landing-closing__lead {
+  @apply mx-auto mt-2 max-w-[52ch] text-slate-200 md:text-lg;
+}
+
+.landing-closing__actions {
+  @apply flex w-full flex-col justify-center gap-3 xs:w-auto xs:flex-row xs:flex-wrap;
 }

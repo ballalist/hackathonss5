@@ -96,6 +96,9 @@ async function runViewport(browser, baseUrl, viewport, screenshotDir) {
   const page = await context.newPage();
   const { width, height, deviceScaleFactor, isMobile, hasTouch } = viewport;
   await page.setViewport({ width, height, deviceScaleFactor, isMobile, hasTouch });
+  // ผลทดสอบต้องไม่ขึ้นกับการตั้งค่าของเครื่องที่รัน (เช่น Windows ที่ปิด Animation effects ทำให้เบราว์เซอร์รายงานว่า
+  // ผู้ใช้ขอลดการเคลื่อนไหว) จึงกำหนดว่าไม่ได้ขอลด เหมือนผู้ใช้ส่วนใหญ่ ส่วนกรณีที่ขอลดมีรายการตรวจของตัวเองในเส้นทางทดสอบ
+  await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
 
   const run = new TestRun({ page, viewport, baseUrl, screenshotDir, failureDir: FAILURE_DIR });
   // ตอบคำขอของกรอบแผนที่ด้วยหน้าแทน คำขออื่นปล่อยผ่านตามปกติ

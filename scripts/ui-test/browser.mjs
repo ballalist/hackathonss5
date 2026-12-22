@@ -113,6 +113,60 @@ export function waitForScrolledTo(page, selector) {
 }
 
 /**
+ * รอให้ภาพเคลื่อนไหวที่มีจุดจบเล่นจบ เช่น การ์ดที่ลอยขึ้นมาตอนเปิดหน้า หน้าต่าง และการแจ้งเตือน
+ * ไม่รอภาพเคลื่อนไหวที่เล่นวน และไม่รอภาพเคลื่อนไหวที่ผูกกับตำแหน่งการเลื่อน เพราะสองแบบนั้นไม่จบเอง
+ */
+export function waitForMotionSettled(page) {
+  return waitUntil(page, 'ภาพเคลื่อนไหวที่มีจุดจบเล่นจบ', () =>
+    document.getAnimations().every((animation) => {
+      const isTimeBased = animation.timeline === document.timeline;
+      const isEndless = animation.effect?.getComputedTiming().endTime === Infinity;
+      return !isTimeBased || isEndless || animation.playState !== 'running';
+    }),
+  );
+}
+
+/**
+ * หยุดภาพเคลื่อนไหวที่เล่นวนไว้ที่จุดเดียวกันทุกครั้ง ภาพหน้าจอและการวัดสีจึงได้ผลเดิมทุกครั้งที่รัน
+ * progress คือตำแหน่งในรอบแรกของแต่ละภาพเคลื่อนไหว: 0 = จุดเริ่มต้น 0.5 = กลางรอบ
+ * คืนฟังก์ชันสำหรับเล่นต่อจากจุดที่หยุดไว้
+ */
+export async function freezeEndlessMotion(page, { progress = 0 } = {}) {
+  const frozen = await page.evaluateHandle(
+    (position) =>
+      document
+        .getAnimations()
+        .filter(
+          (animation) =>
+            animation.timeline === document.timeline &&
+            animation.effect?.getComputedTiming().endTime === Infinity &&
+            animation.playState === 'running',
+        )
+        .map((animation) => {
+          const resumeAt = animation.currentTime;
+          const { delay, duration } = animation.effect.getComputedTiming();
+          animation.pause();
+          // progress 0 หยุดไว้ก่อนช่วงหน่วงเวลา ชิ้นนั้นจึงอยู่ในสภาพเดียวกับตอนที่ยังไม่เริ่มเคลื่อนไหว
+          animation.currentTime = position === 0 ? 0 : delay + duration * position;
+          return { animation, resumeAt };
+        }),
+    progress,
+  );
+  return async () => {
+    // หน้าอาจเปลี่ยนไปแล้วระหว่างนั้น ภาพเคลื่อนไหวชุดเดิมจึงไม่มีให้เล่นต่อ ไม่ถือเป็นข้อผิดพลาด
+    await page
+      .evaluate((list) => {
+        for (const { animation, resumeAt } of list) {
+          animation.currentTime = resumeAt;
+          animation.play();
+        }
+      }, frozen)
+      .catch(() => {});
+    await frozen.dispose().catch(() => {});
+  };
+}
+
+/**
  * กดแบบผู้ใช้: เลื่อนเป้าหมายมากลางจอ ตรวจว่าไม่มีส่วนอื่นบังจุดที่จะกด แล้วจึงกด
  * ถ้าถูกบัง (เช่น แถบบนที่ตรึงไว้ หรือการแจ้งเตือน) ถือว่าไม่ผ่าน เพราะผู้ใช้จริงก็กดไม่โดน
  */

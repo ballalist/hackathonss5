@@ -70,6 +70,51 @@ export const boxShadow = {
 
 const WHITE = '#FFFFFF';
 
+/** ชั้นสีโปร่งแสงหนึ่งชั้น: สีและความทึบ (0 ถึง 1) */
+export interface ColorLayer {
+  color: string;
+  alpha: number;
+}
+
+function channelsOf(hex: string): [number, number, number] {
+  const value = Number.parseInt(hex.slice(1), 16);
+  return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+}
+
+/** ค่าของชั้นสีสำหรับใช้ใน CSS เช่น rgb(2 6 23 / 0.72) */
+export function layerCss({ color, alpha }: ColorLayer): string {
+  return `rgb(${channelsOf(color).join(' ')} / ${alpha})`;
+}
+
+/** สีที่เห็นจริงเมื่อวางชั้นสีโปร่งแสงทับพื้นทึบ (ผสมใน sRGB แบบเดียวกับที่เบราว์เซอร์ผสม) */
+export function blend({ color, alpha }: ColorLayer, background: string): string {
+  const top = channelsOf(color);
+  const mixed = channelsOf(background).map((channel, index) => Math.round(top[index] * alpha + channel * (1 - alpha)));
+  return `#${mixed.map((channel) => channel.toString(16).padStart(2, '0')).join('').toUpperCase()}`;
+}
+
+/**
+ * แผ่นกระจกฝ้าบนภาพพื้นหลังของหน้าแรก (ส่วนแรกและแถบปิดท้าย)
+ *
+ * ภาพพื้นหลังมีทั้งส่วนที่สว่างและมืด และยังเคลื่อนไหว ข้อความจึงไม่วางบนภาพตรง ๆ
+ * ทุกข้อความอยู่บนแผ่นกระจกที่มีชั้นสีเข้ม (tint) ซึ่งทึบพอให้อ่านได้แม้ภาพข้างหลังจะขาวล้วน
+ * คู่สีใน textPairs ด้านล่างคำนวณจากกรณีแย่ที่สุดนั้น และ tailwind.config.ts ใช้ค่าชุดเดียวกันนี้สร้างคลาส
+ */
+export const glass = {
+  /** ชั้นสีเข้มของแผ่นกระจก */
+  tint: { color: colors.slate[950], alpha: 0.72 },
+  /** พื้นของป้ายและปุ่มรองที่วางซ้อนบนแผ่นกระจกอีกชั้น */
+  fill: { color: WHITE, alpha: 0.1 },
+  fillHover: { color: WHITE, alpha: 0.16 },
+  /** เส้นขอบของแผ่นกระจก (ของตกแต่ง) */
+  line: { color: WHITE, alpha: 0.2 },
+  /** แสงที่กวาดผ่านปุ่มจองของส่วนแรก */
+  sheen: { color: WHITE, alpha: 0.08 },
+} satisfies Record<string, ColorLayer>;
+
+/** พื้นที่สว่างที่สุดที่เป็นไปได้ใต้ข้อความบนแผ่นกระจก: ภาพข้างหลังขาวล้วน */
+const glassOverWhite = blend(glass.tint, WHITE);
+
 export interface ColorPair {
   name: string;
   foreground: string;
@@ -106,7 +151,14 @@ export const textPairs: ColorPair[] = [
   { name: 'คำว่าปิดบนวันที่ร้านปิด', foreground: palette.danger[700], background: palette.neutral[100] },
   { name: 'ปุ่มห้อง (keycap) และการแจ้งผล', foreground: WHITE, background: palette.neutral[900] },
   { name: 'จำนวนงานบนเมนู', foreground: palette.neutral[900], background: palette.warn[300] },
-  { name: 'ข้อความรองบนแถบเข้มของหน้าแรก', foreground: palette.neutral[300], background: palette.neutral[900] },
+  { name: 'ป้ายภาพประกอบและปุ่มหยุดภาพเคลื่อนไหว', foreground: WHITE, background: palette.neutral[900] },
+  { name: 'หัวข้อบนแผ่นกระจก (ภาพข้างหลังขาวล้วน)', foreground: WHITE, background: glassOverWhite },
+  { name: 'ข้อความรองบนแผ่นกระจก', foreground: palette.neutral[200], background: glassOverWhite },
+  { name: 'คำเน้นไล่สีบนแผ่นกระจก ช่วงสีฟ้า', foreground: palette.primary[200], background: glassOverWhite },
+  { name: 'คำเน้นไล่สีบนแผ่นกระจก ช่วงสีเขียว', foreground: palette.cta[200], background: glassOverWhite },
+  { name: 'ป้ายและปุ่มรองบนแผ่นกระจก', foreground: WHITE, background: blend(glass.fill, glassOverWhite) },
+  { name: 'ปุ่มรองบนแผ่นกระจกตอนชี้', foreground: WHITE, background: blend(glass.fillHover, glassOverWhite) },
+  { name: 'ปุ่มจองขณะแสงกวาดผ่าน', foreground: WHITE, background: blend(glass.sheen, palette.cta[700]) },
 ];
 
 /** คู่สีของขอบและกรอบโฟกัส ต้องได้อย่างน้อย 3:1 (WCAG 1.4.11) */
@@ -115,4 +167,6 @@ export const nonTextPairs: ColorPair[] = [
   { name: 'ขอบช่องกรอกบนพื้นหน้า', foreground: line.strong, background: surface.canvas },
   { name: 'กรอบโฟกัสบนการ์ด', foreground: palette.primary[600], background: surface.card },
   { name: 'กรอบโฟกัสบนพื้นหน้า', foreground: palette.primary[600], background: surface.canvas },
+  { name: 'กรอบโฟกัสสีขาวบนแผ่นกระจก', foreground: WHITE, background: glassOverWhite },
+  { name: 'ไอคอนสีเขียวบนป้ายของแผ่นกระจก', foreground: palette.cta[300], background: blend(glass.fill, glassOverWhite) },
 ];

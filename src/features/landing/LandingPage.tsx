@@ -4,6 +4,7 @@ import { ClosingSection } from './ClosingSection';
 import { GallerySection } from './GallerySection';
 import { HeroSection } from './HeroSection';
 import { FeaturesSection, HowItWorksSection } from './HowItWorksSection';
+import { useLandingMotion } from './landingMotion';
 import { showSection } from './landingSections';
 import { LocationSection } from './LocationSection';
 import { RoomsSection } from './RoomsSection';
@@ -16,10 +17,14 @@ import { RoomsSection } from './RoomsSection';
  * โครงของหน้า (ภาพนำ บริการเป็นการ์ด แกลเลอรี ที่ตั้งพร้อมแผนที่) ดูแนวจากเว็บสนามกีฬาที่ผู้พัฒนาให้เป็นตัวอย่าง
  *
  * ทุกส่วนเปิดตรงมาได้ด้วย #home/<ชื่อส่วน> เช่น #home/location
+ *
+ * ภาพเคลื่อนไหวทั้งหมดของหน้า (ดู landing-effects.css) ทำงานเมื่อ data-motion="on" เท่านั้น
+ * ปุ่มในส่วนแรกสลับค่านี้ และผู้ที่ตั้งระบบให้ลดการเคลื่อนไหวไม่เห็นภาพเคลื่อนไหวเลย
  */
 export function LandingPage() {
   const section = useHashSection();
   const isOpening = useRef(true);
+  const [isMotionOn, toggleMotion] = useLandingMotion();
 
   useEffect(() => {
     // เปิดหน้ามาที่ส่วนย่อยโดยตรง: ไปที่ส่วนนั้นทันที ส่วนการกดลิงก์ภายในหน้า เลื่อนให้เห็นว่ายังอยู่หน้าเดิม
@@ -29,8 +34,10 @@ export function LandingPage() {
   }, [section]);
 
   return (
-    <div className="flex flex-col">
-      <HeroSection />
+    <div className="landing" data-motion={isMotionOn ? 'on' : 'off'}>
+      {/* แถบบอกว่าเลื่อนมาถึงไหนของหน้าแล้ว เป็นของตกแต่ง แสดงเฉพาะเบราว์เซอร์ที่ผูกการเคลื่อนไหวกับการเลื่อนด้วย CSS ได้ */}
+      <div className="landing-progress" aria-hidden="true" />
+      <HeroSection isMotionOn={isMotionOn} onToggleMotion={toggleMotion} />
       <RoomsSection />
       <HowItWorksSection />
       <FeaturesSection />

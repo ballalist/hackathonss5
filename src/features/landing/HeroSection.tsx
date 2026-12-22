@@ -1,68 +1,91 @@
 import { Icon } from '../../components/Icon';
 import { rooms } from '../../data/rooms';
-import { PhotoFrame } from './LandingPhoto';
+import { LandingPhoto } from './LandingPhoto';
 import { listHeroStats } from './landingCopy';
 import { LANDING_SECTIONS, SectionLink } from './landingSections';
 
-/** ภาพของส่วนแรกกว้างครึ่งหน้าตั้งแต่แท็บเล็ตขึ้นไป และเต็มความกว้างบนมือถือ */
-const HERO_PHOTO_SIZES = '(min-width: 1120px) 512px, (min-width: 768px) 46vw, 100vw';
+/**
+ * ภาพพื้นหลังถูกครอบให้เต็มส่วนแรก: จอที่กว้างกว่าสัดส่วน 3:2 ของภาพ ภาพกว้างเท่าจอ
+ * ส่วนจอที่สูงกว่านั้น (มือถือแนวตั้ง) ภาพกว้างราว 1.5 เท่าของความสูงจอ เบราว์เซอร์ใช้ค่านี้เลือกไฟล์จาก srcset
+ */
+const HERO_PHOTO_SIZES = '(min-aspect-ratio: 3/2) 100vw, 150vh';
 
-/** ส่วนแรกของหน้า: บอกว่าที่นี่คืออะไร ปุ่มไปจองห้อง และทางลัดไปส่วนอื่นของหน้า */
-export function HeroSection() {
+interface HeroSectionProps {
+  isMotionOn: boolean;
+  onToggleMotion: () => void;
+}
+
+/**
+ * ส่วนแรกของหน้า: ภาพห้องประชุมเต็มจอเป็นพื้นหลัง บอกว่าที่นี่คืออะไร และปุ่มไปจองห้อง
+ *
+ * ข้อความทุกส่วนอยู่บนแผ่นกระจก (.landing-glass) ซึ่งมีชั้นสีเข้มทึบพอให้อ่านได้ ไม่ว่าภาพข้างหลังตรงนั้นจะสว่างแค่ไหน
+ * ชั้นตกแต่ง (แสงสีและชั้นคลุมภาพ) อยู่ในกรอบของภาพและซ่อนจากโปรแกรมอ่านหน้าจอ
+ * ทางลัดไปส่วนอื่นของหน้าอยู่ในแถบถัดจากส่วนแรก
+ */
+export function HeroSection({ isMotionOn, onToggleMotion }: HeroSectionProps) {
   return (
-    <section className="border-b border-line bg-white" aria-labelledby="home-title">
-      <div className="landing-container pb-5 pt-8 md:pb-6 md:pt-12 lg:pt-16">
-        <div className="grid items-center gap-8 md:grid-cols-2 lg:gap-12">
-          <div className="min-w-0">
-            <p className="inline-flex items-center gap-2 rounded-full border border-primary-200 bg-primary-50 px-3 py-1 text-sm font-semibold text-primary-800">
+    <>
+      <section className="landing-hero" aria-labelledby="home-title">
+        <div className="landing-container landing-hero__layout">
+          <div className="landing-glass landing-hero__card">
+            <p className="landing-hero__pill">
               <Icon name="clock" size={16} />
               ห้องประชุมให้เช่ารายชั่วโมง
             </p>
             <h1 id="home-title" className="landing-hero__title">
-              ห้องประชุมพร้อมใช้ จองเองได้ในไม่กี่นาที
+              <span className="block">ห้องประชุมพร้อมใช้</span>{' '}
+              <span className="landing-hero__accent">จองเองได้ในไม่กี่นาที</span>
             </h1>
-            <p className="mt-3 max-w-[52ch] text-lg text-ink-soft">
+            <p className="landing-hero__lead">
               เลือกวัน เวลา และจำนวนคน ระบบแสดงห้องที่ว่างพร้อมราคาให้ทันที ส่งคำขอแล้วรอร้านยืนยัน
             </p>
-            <div className="mt-6 flex flex-col gap-3 xs:flex-row xs:flex-wrap">
-              <a className="btn btn--cta landing-cta" href="#book">
+            <div className="landing-hero__actions">
+              <a className="btn btn--cta landing-cta landing-cta--glow" href="#book">
                 <Icon name="calendarPlus" size={20} />
                 จองห้องประชุม
               </a>
-              <SectionLink section="rooms" className="btn btn--secondary landing-cta">
+              <SectionLink section="rooms" className="btn landing-cta landing-cta--glass">
                 ดูห้องทั้งหมด
               </SectionLink>
             </div>
-            <ul className="mt-8 grid grid-cols-3 divide-x divide-line border-t border-line pt-5" aria-label="ข้อมูลโดยย่อ">
-              {listHeroStats(rooms).map((stat) => (
-                <li key={stat.label} className="flex min-w-0 flex-col px-3 first:pl-0 last:pr-0 sm:px-5">
-                  <strong className="whitespace-nowrap text-lg font-bold tabular-nums xs:text-xl sm:text-2xl">
-                    {stat.value}
-                  </strong>
-                  <span className="text-xs text-ink-soft sm:text-sm">{stat.label}</span>
-                </li>
-              ))}
-            </ul>
           </div>
-          <PhotoFrame
-            name="hero"
-            priority
-            sizes={HERO_PHOTO_SIZES}
-            className="aspect-[3/2] rounded-xl shadow-raised md:aspect-[4/3]"
-          />
-        </div>
-        <nav className="mt-8 border-t border-line pt-4 md:mt-12" aria-label="ส่วนของหน้าแรก">
-          <ul className="flex flex-wrap gap-2">
-            {LANDING_SECTIONS.map((section) => (
-              <li key={section.id}>
-                <SectionLink section={section.id} className="landing-jump">
-                  {section.label}
-                </SectionLink>
+          <ul className="landing-hero__stats" aria-label="ข้อมูลโดยย่อ">
+            {listHeroStats(rooms).map((stat) => (
+              <li key={stat.label} className="landing-glass landing-hero__stat">
+                <strong className="landing-hero__stat-value">{stat.value}</strong>
+                <span className="landing-hero__stat-label">{stat.label}</span>
               </li>
             ))}
           </ul>
-        </nav>
-      </div>
-    </section>
+        </div>
+        <figure className="landing-photo landing-hero__stage">
+          <div className="landing-hero__media">
+            <LandingPhoto name="hero" priority sizes={HERO_PHOTO_SIZES} className="landing-hero__image" />
+          </div>
+          <span className="landing-hero__veil" aria-hidden="true" />
+          <span className="landing-hero__aurora" aria-hidden="true">
+            <span />
+            <span />
+            <span />
+          </span>
+          <figcaption className="landing-photo__tag landing-hero__tag">ภาพประกอบ</figcaption>
+        </figure>
+        <button type="button" className="landing-motion-toggle" onClick={onToggleMotion}>
+          <Icon name={isMotionOn ? 'pause' : 'play'} size={16} />
+          {isMotionOn ? 'หยุดภาพเคลื่อนไหว' : 'เล่นภาพเคลื่อนไหว'}
+        </button>
+      </section>
+      <nav className="landing-dock" aria-label="ส่วนของหน้าแรก">
+        <ul className="landing-dock__list">
+          {LANDING_SECTIONS.map((section) => (
+            <li key={section.id}>
+              <SectionLink section={section.id} className="landing-jump">
+                {section.label}
+              </SectionLink>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    </>
   );
 }

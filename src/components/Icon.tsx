@@ -127,6 +127,8 @@ const ICONS = {
       <path d="M11 17.5h2" />
     </>
   ),
+  pause: <path d="M9 5.5v13M15 5.5v13" />,
+  play: <path d="M8 5.5v13l10.5-6.5z" />,
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof ICONS;

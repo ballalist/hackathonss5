@@ -1,0 +1,380 @@
+/* การเคลื่อนไหวของหน้าแรก
+ *
+ * กติกาของไฟล์นี้
+ * 1. ทุกการเคลื่อนไหวทำงานเมื่อ .landing มี data-motion="on" เท่านั้น ค่านี้มาจาก landingMotion.ts:
+ *    เริ่มต้นตามที่ระบบของผู้ใช้ขอ (ตั้งให้ลดการเคลื่อนไหวไว้ = เริ่มแบบนิ่ง) และผู้ใช้กดปุ่มในส่วนแรกเพื่อหยุดหรือเล่นเองได้
+ *    เมื่อเป็น "off" ไม่มีกฎข้อใดในไฟล์นี้มีผล หน้าจึงอยู่ในสภาพนิ่งที่ landing.css กำหนด ซึ่งอ่านได้ครบ
+ * 2. การเคลื่อนไหวตอนเลื่อนผูกกับตำแหน่งการเลื่อนด้วย CSS ล้วน (animation-timeline) ไม่มี JavaScript
+ *    เบราว์เซอร์ที่ยังไม่รองรับเห็นหน้านิ่งตามข้อ 1
+ * 3. ชิ้นที่ขยับตอนเลื่อนเปลี่ยนเฉพาะตำแหน่ง ขนาด และการตัดขอบ ไม่เปลี่ยนความโปร่งใสของข้อความ
+ *    ข้อความจึงอ่านได้ตลอด และไม่มีช่วงที่ความต่างสีต่ำกว่าเกณฑ์
+ * 4. หัวข้อของแต่ละส่วน (.landing-title) และกล่องที่ครอบหัวข้อไม่ถูกขยับ เพราะเป็นจุดที่หน้าเลื่อนไปหา
+ *    ถ้าขยับ ตำแหน่งที่เลื่อนไปถึงจะคลาด และหัวข้ออาจถูกแถบบนบัง
+ * 5. ไม่มีการกะพริบ และรอบของการเคลื่อนไหวต่อเนื่องยาวหลายวินาทีขึ้นไป
+ *
+ * ลำดับการประกาศสำคัญ: animation-timeline และ animation-range ต้องอยู่หลัง animation เสมอ
+ * เพราะ animation แบบย่อรีเซ็ตสองค่านั้น
+ */
+
+/* มุมของเส้นแสงที่วิ่งรอบขอบแผ่นกระจก ต้องประกาศชนิดไว้ เบราว์เซอร์จึงไล่ค่าระหว่างมุมได้ */
+@property --landing-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 20deg;
+}
+
+/* ---------- ภาพเคลื่อนไหวตามเวลา ---------- */
+
+/* ภาพพื้นหลังค่อย ๆ ขยายและเลื่อนช้า ๆ */
+@keyframes landing-kenburns {
+  from {
+    transform: scale(1.02);
+  }
+
+  to {
+    transform: scale(1.13) translate3d(-1.5%, -1%, 0);
+  }
+}
+
+@keyframes landing-aurora-a {
+  to {
+    transform: translate3d(10%, 8%, 0) scale(1.18);
+  }
+}
+
+@keyframes landing-aurora-b {
+  to {
+    transform: translate3d(-9%, -7%, 0) scale(1.14);
+  }
+}
+
+@keyframes landing-aurora-c {
+  to {
+    transform: translate3d(-14%, 10%, 0) scale(0.88);
+  }
+}
+
+/* แผ่นกระจกลอยขึ้นมาตอนเปิดหน้า */
+@keyframes landing-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 2rem, 0) scale(0.98);
+  }
+}
+
+@keyframes landing-fade-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 0.75rem, 0);
+  }
+}
+
+/* สีของคำเน้นไหลไปทางขวาหนึ่งรอบลาย */
+@keyframes landing-shine {
+  to {
+    background-position: 200% 0;
+  }
+}
+
+/* แสงรอบปุ่มจองขยายออกแล้วจางหาย สว่างที่สุดที่ 60% ของรอบ
+   (ชุดทดสอบวัดความต่างสีของข้อความรอบปุ่มในจังหวะนั้น: HALO_PEAK ใน scripts/ui-test/scenario.mjs) */
+@keyframes landing-halo {
+  0%,
+  100% {
+    box-shadow:
+      0 12px 32px -10px rgb(16 185 129 / 0.7),
+      inset 0 0 0 1px rgb(110 231 183 / 0.4),
+      0 0 0 0 rgb(52 211 153 / 0.55);
+  }
+
+  60% {
+    box-shadow:
+      0 16px 44px -8px rgb(16 185 129 / 0.9),
+      inset 0 0 0 1px rgb(110 231 183 / 0.4),
+      0 0 0 14px rgb(52 211 153 / 0);
+  }
+}
+
+@keyframes landing-orbit {
+  to {
+    --landing-angle: 380deg;
+  }
+}
+
+@keyframes landing-float {
+  50% {
+    transform: translate3d(0, -0.5rem, 0);
+  }
+}
+
+/* ---------- ภาพเคลื่อนไหวตามการเลื่อน ---------- */
+
+@keyframes landing-grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* ภาพพื้นหลังของส่วนแรกเลื่อนช้ากว่าหน้า */
+@keyframes landing-sink {
+  to {
+    translate: 0 7%;
+  }
+}
+
+/* ภาพพื้นหลังของแถบปิดท้ายเลื่อนสวนกับหน้าเล็กน้อย */
+@keyframes landing-drift {
+  from {
+    translate: 0 -8%;
+  }
+
+  to {
+    translate: 0 8%;
+  }
+}
+
+/* การ์ดเลื่อนขึ้นมาเข้าที่ */
+@keyframes landing-reveal {
+  from {
+    translate: 0 4rem;
+    scale: 0.94;
+  }
+}
+
+/* การ์ดห้องเอนไปข้างหลังแล้วตั้งขึ้น */
+@keyframes landing-reveal-tilt {
+  from {
+    translate: 0 5rem;
+    scale: 0.92;
+    rotate: x 12deg;
+  }
+}
+
+/* ภาพในกรอบเลื่อนช้ากว่ากรอบ */
+@keyframes landing-pan {
+  from {
+    translate: 0 -5%;
+  }
+
+  to {
+    translate: 0 5%;
+  }
+}
+
+/* ภาพบรรยากาศเปิดออกจากกลางภาพ */
+@keyframes landing-unveil {
+  from {
+    clip-path: inset(16% 12% round 1.5rem);
+  }
+
+  to {
+    clip-path: inset(0 round 1rem);
+  }
+}
+
+@keyframes landing-pop {
+  from {
+    scale: 0.4;
+    rotate: -30deg;
+  }
+}
+
+.landing[data-motion='on'] .landing-hero__image {
+  animation: landing-kenburns 36s ease-in-out infinite alternate;
+}
+
+.landing[data-motion='on'] .landing-hero__aurora > span:nth-child(1) {
+  animation: landing-aurora-a 19s ease-in-out infinite alternate;
+}
+
+.landing[data-motion='on'] .landing-hero__aurora > span:nth-child(2) {
+  animation: landing-aurora-b 23s ease-in-out infinite alternate;
+}
+
+.landing[data-motion='on'] .landing-hero__aurora > span:nth-child(3) {
+  animation: landing-aurora-c 27s ease-in-out infinite alternate;
+}
+
+.landing[data-motion='on'] .landing-hero__card {
+  animation: landing-rise 900ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.landing[data-motion='on'] .landing-hero__card > * {
+  animation: landing-fade-up 700ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.landing[data-motion='on'] .landing-hero__card > :nth-child(1) {
+  animation-delay: 120ms;
+}
+
+.landing[data-motion='on'] .landing-hero__card > :nth-child(2) {
+  animation-delay: 220ms;
+}
+
+.landing[data-motion='on'] .landing-hero__card > :nth-child(3) {
+  animation-delay: 320ms;
+}
+
+.landing[data-motion='on'] .landing-hero__card > :nth-child(4) {
+  animation-delay: 420ms;
+}
+
+.landing[data-motion='on'] .landing-hero__card::before {
+  animation: landing-orbit 10s linear infinite;
+}
+
+.landing[data-motion='on'] .landing-hero__accent {
+  animation: landing-shine 9s linear infinite;
+}
+
+.landing[data-motion='on'] .landing-cta--glow {
+  animation: landing-halo 3.4s ease-in-out infinite;
+}
+
+.landing[data-motion='on'] .landing-hero__stat {
+  animation: landing-rise 900ms cubic-bezier(0.16, 1, 0.3, 1) 380ms both;
+}
+
+.landing[data-motion='on'] .landing-hero__stat:nth-child(2) {
+  animation-delay: 480ms;
+}
+
+.landing[data-motion='on'] .landing-hero__stat:nth-child(3) {
+  animation-delay: 580ms;
+}
+
+/* ---------- ตอนชี้ (เฉพาะอุปกรณ์ที่ชี้ได้จริง) ---------- */
+
+/* แถบแสงกวาดผ่านปุ่มจอง */
+.landing[data-motion='on'] .landing-cta--glow::after {
+  transition: transform 700ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.landing[data-motion='on'] .landing-cta--glow:hover::after,
+.landing[data-motion='on'] .landing-cta--glow:focus-visible::after {
+  transform: translateX(480%) skewX(-18deg);
+}
+
+@media (hover: hover) {
+  /* ภาพในกรอบขยายเล็กน้อย */
+  .landing[data-motion='on'] .landing-photo--pan > img {
+    transition: transform 700ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+
+  .landing[data-motion='on'] .landing-photo--pan:hover > img,
+  .landing[data-motion='on'] .landing-room:hover .landing-photo--pan > img {
+    transform: scale(1.06);
+  }
+
+  /* การ์ดห้องยกตัวขึ้น */
+  .landing[data-motion='on'] .landing-room {
+    transition:
+      transform 300ms cubic-bezier(0.2, 0.7, 0.2, 1),
+      box-shadow 300ms ease,
+      border-color 300ms ease;
+  }
+
+  .landing[data-motion='on'] .landing-room:hover {
+    transform: translate3d(0, -0.375rem, 0);
+  }
+}
+
+/* แผ่นตัวเลขลอยขึ้นลงช้า ๆ เฉพาะจอกว้างที่แผ่นลอยอยู่เหนือภาพ */
+@media screen(lg) {
+  .landing[data-motion='on'] .landing-hero__stat {
+    animation:
+      landing-rise 900ms cubic-bezier(0.16, 1, 0.3, 1) 380ms both,
+      landing-float 7s ease-in-out 1500ms infinite;
+  }
+
+  .landing[data-motion='on'] .landing-hero__stat:nth-child(2) {
+    animation-delay: 480ms, 2300ms;
+    animation-duration: 900ms, 8.5s;
+  }
+
+  .landing[data-motion='on'] .landing-hero__stat:nth-child(3) {
+    animation-delay: 580ms, 3100ms;
+    animation-duration: 900ms, 10s;
+  }
+}
+
+@supports (animation-timeline: view()) {
+  .landing[data-motion='on'] .landing-progress {
+    display: block;
+    animation: landing-grow-x linear both;
+    animation-timeline: scroll(root block);
+  }
+
+  .landing[data-motion='on'] .landing-hero__media {
+    animation: landing-sink linear both;
+    animation-timeline: scroll(root block);
+    animation-range: 0px 100vh;
+  }
+
+  /* ขีดนำหน้าคำกำกับยืดออกเมื่อหัวข้อเลื่อนเข้ามา: เส้นเวลาผูกกับคำกำกับ แล้วให้ขีด (pseudo-element) ใช้ */
+  .landing[data-motion='on'] .landing-eyebrow {
+    view-timeline-name: --landing-eyebrow;
+  }
+
+  .landing[data-motion='on'] .landing-eyebrow::before {
+    animation: landing-grow-x linear both;
+    animation-timeline: --landing-eyebrow;
+    animation-range: entry 0% cover 30%;
+  }
+
+  .landing[data-motion='on'] .landing-reveal {
+    animation: landing-reveal linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 60%;
+  }
+
+  /* การ์ดที่อยู่แถวเดียวกันเข้าที่ไม่พร้อมกัน */
+  .landing[data-motion='on'] .landing-reveal:nth-child(even) {
+    animation-range: entry 10% entry 80%;
+  }
+
+  /* ระยะมองของการเอนสามมิติ */
+  .landing[data-motion='on'] .landing-rooms {
+    perspective: 1400px;
+  }
+
+  .landing[data-motion='on'] .landing-reveal--tilt {
+    animation-name: landing-reveal-tilt;
+  }
+
+  .landing[data-motion='on'] .landing-step__number {
+    animation: landing-pop linear both;
+    animation-timeline: view();
+    animation-range: entry 0% cover 25%;
+  }
+
+  .landing[data-motion='on'] .landing-unveil {
+    animation: landing-unveil linear both;
+    animation-timeline: view();
+    animation-range: entry 0% cover 32%;
+  }
+
+  /* ภาพในกรอบขยายเผื่อไว้ให้พอกับระยะที่เลื่อน */
+  .landing[data-motion='on'] .landing-photo--pan > img {
+    scale: 1.14;
+    animation: landing-pan linear both;
+    animation-timeline: view();
+    animation-range: cover 0% cover 100%;
+  }
+
+  .landing[data-motion='on'] .landing-closing {
+    view-timeline-name: --landing-closing;
+  }
+
+  .landing[data-motion='on'] .landing-closing__media {
+    animation: landing-drift linear both;
+    animation-timeline: --landing-closing;
+    animation-range: cover 0% cover 100%;
+  }
+
+  .landing[data-motion='on'] .landing-closing__card {
+    animation: landing-reveal linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 70%;
+  }
+}

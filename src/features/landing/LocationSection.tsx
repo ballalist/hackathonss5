@@ -53,7 +53,7 @@ export function LocationSection() {
           }
         />
         <div className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-          <div className="flex flex-col gap-5 rounded-lg border border-line bg-white p-4 shadow-card sm:p-6">
+          <div className="landing-reveal flex flex-col gap-5 rounded-lg border border-line bg-white p-4 shadow-card sm:p-6">
             <InfoRow icon="mapPin" title="ที่อยู่">
               <address className="not-italic text-ink-soft">
                 {shop.name}

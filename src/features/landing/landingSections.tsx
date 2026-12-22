@@ -16,12 +16,15 @@ export function sectionTitleId(section: LandingSectionId): string {
   return `home-${section}-title`;
 }
 
-/** เลื่อนไปที่หัวข้อของส่วนที่ระบุ แล้วย้ายโฟกัสไปที่หัวข้อนั้นเพื่อให้โปรแกรมอ่านหน้าจออ่านต่อจากตรงนั้น */
+/**
+ * เลื่อนไปที่หัวข้อของส่วนที่ระบุ แล้วย้ายโฟกัสไปที่หัวข้อนั้นเพื่อให้โปรแกรมอ่านหน้าจออ่านต่อจากตรงนั้น
+ * การเลื่อนแบบนุ่มนวลเป็นภาพเคลื่อนไหวอย่างหนึ่ง จึงใช้เฉพาะเมื่อหน้าแรกเปิดภาพเคลื่อนไหวอยู่ (ดู landingMotion.ts)
+ */
 export function showSection(section: string, smooth: boolean): void {
   const heading = document.getElementById(`home-${section}-title`);
   if (!heading) return;
-  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  heading.scrollIntoView({ block: 'start', behavior: smooth && !reduceMotion ? 'smooth' : 'auto' });
+  const isMotionOn = heading.closest('[data-motion]')?.getAttribute('data-motion') === 'on';
+  heading.scrollIntoView({ block: 'start', behavior: smooth && isMotionOn ? 'smooth' : 'auto' });
   heading.focus({ preventScroll: true });
 }
 

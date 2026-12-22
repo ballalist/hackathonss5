@@ -119,13 +119,33 @@ input[type='radio'] {
   letter-spacing: 0.04em;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
+/* ผู้ใช้ตั้งระบบให้ลดการเคลื่อนไหว: ตัดภาพเคลื่อนไหวและการเปลี่ยนแบบค่อยเป็นค่อยไปทั้งแอป
+   ยกเว้นหน้าแรกหลังผู้ใช้กดปุ่ม "เล่นภาพเคลื่อนไหว" เอง (.landing[data-motion='on'])
+   การกดเลือกเองบนหน้านั้นชัดเจนกว่าค่าของระบบ ดู src/features/landing/landingMotion.ts */
+@supports selector(:not(.a .b)) {
+  @media (prefers-reduced-motion: reduce) {
+    *:not(.landing[data-motion='on'] *),
+    *:not(.landing[data-motion='on'] *)::before,
+    *:not(.landing[data-motion='on'] *)::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* เบราว์เซอร์รุ่นเก่าที่เขียนข้อยกเว้นแบบข้างบนไม่ได้: ตัดทั้งแอปโดยไม่มีข้อยกเว้น
+   (ถ้าไม่มีกฎสำรองนี้ เบราว์เซอร์เหล่านั้นจะทิ้งกฎข้างบนทั้งข้อ แล้วไม่ลดการเคลื่อนไหวเลย) */
+@supports not selector(:not(.a .b)) {
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }

@@ -23,8 +23,8 @@ const ROOM_PHOTO_SIZES = '(min-width: 1120px) 526px, (min-width: 640px) 50vw, 10
 function RoomShowcaseCard({ room }: { room: Room }) {
   const photo = ROOM_PHOTOS[room.id];
   return (
-    <article className="flex w-full flex-col overflow-hidden rounded-lg border border-line bg-white shadow-card">
-      {photo && <PhotoFrame name={photo} sizes={ROOM_PHOTO_SIZES} className="aspect-[3/2]" />}
+    <article className="landing-room">
+      {photo && <PhotoFrame name={photo} sizes={ROOM_PHOTO_SIZES} className="landing-photo--pan aspect-[3/2]" />}
       <div className="flex flex-1 flex-col gap-3 p-4 sm:p-5">
         <div className="flex items-center gap-3">
           <Keycap label={room.name} />
@@ -71,9 +71,9 @@ export function RoomsSection() {
           title="เลือกห้องให้พอดีกับทีม"
           lead={describeRoomOffer(rooms, businessRules)}
         />
-        <ul className="grid gap-5 sm:grid-cols-2">
+        <ul className="landing-rooms grid gap-5 sm:grid-cols-2">
           {rooms.map((room) => (
-            <li key={room.id} className="flex">
+            <li key={room.id} className="landing-reveal landing-reveal--tilt flex">
               <RoomShowcaseCard room={room} />
             </li>
           ))}

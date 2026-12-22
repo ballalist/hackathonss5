@@ -19,5 +19,6 @@
 @import './customer.css';
 @import './staff.css';
 @import './landing.css';
+@import './landing-effects.css';
 
 @import 'tailwindcss/utilities';

@@ -15,7 +15,7 @@ export function HowItWorksSection() {
         />
         <ol className="grid gap-4 md:grid-cols-3 md:gap-5">
           {BOOKING_STEPS.map((step, index) => (
-            <li key={step.title} className="flex gap-4 rounded-lg border border-line bg-canvas p-4 sm:p-5 md:flex-col md:gap-3">
+            <li key={step.title} className="landing-step landing-reveal">
               <span className="landing-step__number" aria-hidden="true">
                 {index + 1}
               </span>
@@ -56,7 +56,7 @@ export function FeaturesSection() {
         </header>
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {FEATURES.map((feature) => (
-            <li key={feature.title} className="rounded-lg border border-line bg-white p-4 shadow-card sm:p-5">
+            <li key={feature.title} className="landing-feature landing-reveal">
               <span className="landing-feature__icon">
                 <Icon name={feature.icon} size={22} />
               </span>

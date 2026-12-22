@@ -1,30 +1,44 @@
 import { Icon } from '../../components/Icon';
 import { shop } from '../../data/shop';
+import { LandingPhoto } from './LandingPhoto';
 import { PHOTOS, PHOTO_NAMES } from './photos';
 
-/** แถบปิดท้าย: ปุ่มจองห้องอีกครั้งสำหรับคนที่อ่านมาจนจบหน้า */
+/** ภาพพื้นหลังของแถบปิดท้ายถูกครอบให้เต็มแถบ บนมือถือแถบสูงกว่าสัดส่วนของภาพ ภาพจึงกว้างกว่าจอ */
+const CLOSING_PHOTO_SIZES = '(min-width: 768px) 100vw, 200vw';
+
+/**
+ * แถบปิดท้าย: ปุ่มจองห้องอีกครั้งสำหรับคนที่อ่านมาจนจบหน้า
+ * ใช้ภาพห้องประชุมเป็นพื้นหลังแบบเดียวกับส่วนแรก ข้อความอยู่บนแผ่นกระจกเช่นกัน
+ */
 function BookingCallout() {
   return (
     <section className="landing-closing" aria-labelledby="home-closing-title">
-      <div className="landing-container flex flex-col items-start gap-6 py-10 md:flex-row md:items-center md:justify-between md:py-14">
-        <div className="min-w-0">
-          <h2 id="home-closing-title" className="text-2xl font-bold md:text-3xl">
-            พร้อมจองห้องแล้วใช่ไหม
-          </h2>
-          <p className="mt-2 max-w-[52ch] text-slate-300 md:text-lg">
-            เลือกวันและเวลาที่ต้องการ ระบบแสดงห้องว่างพร้อมราคาให้ทันที
-          </p>
-        </div>
-        <div className="flex w-full flex-col gap-3 xs:w-auto xs:flex-row xs:flex-wrap md:flex-none">
-          <a className="btn btn--cta landing-cta" href="#book">
-            <Icon name="calendarPlus" size={20} />
-            จองห้องประชุม
-          </a>
-          <a className="btn btn--secondary landing-cta" href="#my-bookings">
-            ตรวจสถานะการจอง
-          </a>
+      <div className="landing-container landing-closing__layout">
+        <div className="landing-glass landing-closing__card">
+          <div className="min-w-0">
+            <h2 id="home-closing-title" className="landing-closing__title">
+              พร้อมจองห้องแล้วใช่ไหม
+            </h2>
+            <p className="landing-closing__lead">เลือกวันและเวลาที่ต้องการ ระบบแสดงห้องว่างพร้อมราคาให้ทันที</p>
+          </div>
+          <div className="landing-closing__actions">
+            <a className="btn btn--cta landing-cta landing-cta--glow" href="#book">
+              <Icon name="calendarPlus" size={20} />
+              จองห้องประชุม
+            </a>
+            <a className="btn landing-cta landing-cta--glass" href="#my-bookings">
+              ตรวจสถานะการจอง
+            </a>
+          </div>
         </div>
       </div>
+      <figure className="landing-photo landing-closing__stage">
+        <div className="landing-closing__media">
+          <LandingPhoto name="closing" sizes={CLOSING_PHOTO_SIZES} className="landing-closing__image" />
+        </div>
+        <span className="landing-closing__veil" aria-hidden="true" />
+        <figcaption className="landing-photo__tag landing-closing__tag">ภาพประกอบ</figcaption>
+      </figure>
     </section>
   );
 }

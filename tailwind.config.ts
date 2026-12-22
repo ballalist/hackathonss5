@@ -1,6 +1,6 @@
 import type { Config } from 'tailwindcss';
 import defaultTheme from 'tailwindcss/defaultTheme';
-import { borderRadius, boxShadow, fontFamily, ink, line, palette, surface } from './src/design/tokens';
+import { borderRadius, boxShadow, fontFamily, glass, ink, layerCss, line, palette, surface } from './src/design/tokens';
 
 /**
  * Tailwind CSS เป็น CSS framework ของหน้าจอทั้งระบบ
@@ -23,6 +23,14 @@ export default {
         'surface-muted': surface.muted,
         ink,
         line,
+        /** แผ่นกระจกฝ้าบนภาพพื้นหลังของหน้าแรก ความทึบกำหนดใน tokens.ts และมีชุดทดสอบตรวจความต่างสี */
+        glass: {
+          tint: layerCss(glass.tint),
+          fill: layerCss(glass.fill),
+          'fill-hover': layerCss(glass.fillHover),
+          line: layerCss(glass.line),
+          sheen: layerCss(glass.sheen),
+        },
       },
       fontFamily,
       // ภาษาไทยมีสระและวรรณยุกต์ซ้อนบนล่าง ระยะบรรทัดจึงสูงกว่าค่าเริ่มต้นของ Tailwind
@@ -38,6 +46,7 @@ export default {
         '3xl': ['1.875rem', { lineHeight: '2.375rem' }],
         /** หัวข้อใหญ่ของหน้าแรกบนจอกว้างเท่านั้น */
         '4xl': ['2.5rem', { lineHeight: '3.25rem' }],
+        '5xl': ['3.25rem', { lineHeight: '4.125rem' }],
       },
       borderRadius,
       boxShadow,
@@ -50,6 +59,8 @@ export default {
       },
       zIndex: {
         header: '30',
+        /** แถบบอกระยะที่เลื่อนของหน้าแรก อยู่เหนือแถบบน */
+        progress: '35',
         tabbar: '40',
         toast: '60',
         skip: '100',

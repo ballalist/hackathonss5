@@ -23,10 +23,11 @@ interface PhotoInfo {
 }
 
 const PHOTO_INFO = {
+  /** ภาพพื้นหลังเต็มจอของส่วนแรก */
   hero: {
-    description: 'ห้องประชุมสว่าง โต๊ะขาวตัวยาวกับเก้าอี้ 8 ตัว จอบนผนัง และหน้าต่างบานใหญ่',
-    author: 'Pexels',
-    sourceUrl: 'https://pixabay.com/photos/chairs-table-contemporary-furniture-2181960/',
+    description: 'ห้องประชุมเพดานสูง โต๊ะยาวกับเก้าอี้สีครีมเรียงสองฝั่ง ผนังกระจกสูงจรดเพดานเห็นท้องฟ้าและแนวเขา',
+    author: 'StockSnap',
+    sourceUrl: 'https://pixabay.com/photos/table-chairs-room-windows-glass-2577998/',
   },
   'room-tab': {
     description: 'ห้องประชุมขนาดเล็ก โต๊ะสีเข้มกับเก้าอี้ขาว 4 ตัว และไวท์บอร์ดบนผนัง',
@@ -67,6 +68,12 @@ const PHOTO_INFO = {
     description: 'ห้องประชุมโต๊ะยาวสีขาว มีต้นไม้กลางโต๊ะและโซฟาสีน้ำเงินริมผนัง',
     author: 'Pexels',
     sourceUrl: 'https://pixabay.com/photos/chairs-conference-room-contemporary-2181994/',
+  },
+  /** ภาพพื้นหลังของแถบปิดท้าย */
+  closing: {
+    description: 'ห้องประชุมโต๊ะยาวมองจากหัวโต๊ะ มีจอบนผนังด้านใน ผนังกระจกสีเขียวด้านซ้าย และหน้าต่างบานสูงด้านขวา',
+    author: 'Pexels',
+    sourceUrl: 'https://pixabay.com/photos/chairs-conference-room-long-table-1840377/',
   },
 } satisfies Record<string, PhotoInfo>;
 

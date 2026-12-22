@@ -17,7 +17,7 @@ export function ShopMap({ place }: { place: ShopLocation }) {
   const [isLoaded, setIsLoaded] = useState(false);
 
   return (
-    <div className="landing-map">
+    <div className="landing-map landing-reveal">
       {!isLoaded && (
         <div className="landing-map__placeholder">
           <Icon name="mapPin" size={28} />

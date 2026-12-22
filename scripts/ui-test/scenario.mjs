@@ -18,6 +18,7 @@ import {
   waitForText,
   waitUntil,
 } from './browser.mjs';
+import { measureTextContrast } from './contrast.mjs';
 
 /**
  * เวลาร้านจำลอง: วันเสาร์ 19 ธ.ค. 2569 เวลา 14:50 น. (ส่งให้แอปทาง ?demoNow=)
@@ -74,11 +75,22 @@ const HOME = {
   hero: 'section[aria-labelledby="home-title"]',
   rooms: 'section[aria-labelledby="home-rooms-title"]',
   location: 'section[aria-labelledby="home-location-title"]',
+  closing: 'section[aria-labelledby="home-closing-title"]',
   jumpLink: (section) => `a.landing-jump[href="#home/${section}"]`,
   title: (section) => `#home-${section}-title`,
   roomCount: 4,
-  photoCount: 9,
+  photoCount: 10,
 };
+
+/** ส่วนของหน้าแรกที่มีข้อความอยู่เหนือภาพพื้นหลัง */
+const PHOTO_BACKDROP_SECTIONS = [
+  { label: 'ส่วนแรก', selector: HOME.hero },
+  { label: 'แถบปิดท้าย', selector: HOME.closing },
+];
+/** ความต่างสีขั้นต่ำของข้อความตาม WCAG 1.4.3 ใช้เกณฑ์ของข้อความขนาดปกติกับทุกข้อความ */
+const MIN_TEXT_CONTRAST = 4.5;
+/** จังหวะที่แสงเรืองรอบปุ่มจองสว่างที่สุด และส่องถึงปุ่มที่อยู่ข้างกัน (keyframes landing-halo ใน src/styles/landing-effects.css) */
+const HALO_PEAK = 0.6;
 
 const roomCard = (roomId) => `article[aria-labelledby="room-${roomId}-name"]`;
 const statusCard = (code) => `article[aria-labelledby="booking-${code}-heading"]`;
@@ -111,6 +123,29 @@ function waitForSectionShown(page, section) {
     waitForFocus(page, `หัวข้อของส่วน ${section}`, (selector) => document.activeElement?.matches(selector), HOME.title(section)),
     waitForScrolledTo(page, HOME.title(section)),
   ]);
+}
+
+/**
+ * รอจนหน้าแรกอยู่ในสถานะที่ระบุ: "on" คือมีภาพเคลื่อนไหวของ CSS เล่นอยู่ "off" คือไม่มีเลย
+ * (ไม่นับ transition สั้น ๆ ตอนชี้หรือกดปุ่ม)
+ */
+function waitForLandingMotion(page, state) {
+  return waitUntil(
+    page,
+    `ภาพเคลื่อนไหวของหน้าแรกเป็น "${state}"`,
+    (expected) => {
+      const isPlaying = document
+        .getAnimations()
+        .some((animation) => animation instanceof CSSAnimation && animation.playState === 'running');
+      return document.querySelector('.landing')?.dataset.motion === expected && isPlaying === (expected === 'on');
+    },
+    state,
+  );
+}
+
+/** ปัดลงหนึ่งตำแหน่งทศนิยม ตัวเลขในรายงานจึงไม่สูงกว่าค่าที่วัดได้จริง */
+function formatRatio(ratio) {
+  return `${(Math.floor(ratio * 10) / 10).toFixed(1)}:1`;
 }
 
 /** ผู้มาใหม่: หน้าแรกบอกว่าร้านมีอะไร อยู่ที่ไหน แล้วพาไปหน้าจอง */
@@ -149,6 +184,62 @@ async function visitorSeesLandingPage(run) {
     assert(state.homeTabCurrent === 'page', 'เมนูหน้าแรกไม่ได้บอกว่าเป็นหน้าปัจจุบัน');
     assert(state.isHomeTabShown === state.isTabBar, 'เมนูหน้าแรกต้องแสดงเฉพาะเมื่อเมนูเป็นแถบล่าง (จอกว้างใช้ชื่อร้านแทน)');
     await run.capture('home');
+  });
+
+  await run.check('หน้าแรก: ภาพเคลื่อนไหวเริ่มตามการตั้งค่าของระบบ ปุ่มในส่วนแรกหยุดและเล่นได้ และจำค่าที่เลือกไว้', async () => {
+    // ชุดทดสอบตั้งให้เบราว์เซอร์รายงานว่าผู้ใช้ไม่ได้ขอลดการเคลื่อนไหว (ui-smoke.mjs): หน้าเริ่มแบบเคลื่อนไหว
+    await waitForLandingMotion(page, 'on');
+
+    // ผู้ที่ตั้งระบบให้ลดการเคลื่อนไหว: หน้าเริ่มแบบนิ่ง แต่กดเล่นเองได้ และภาพเคลื่อนไหวเล่นด้วยความเร็วจริง
+    await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+    try {
+      await openFresh(page, siteUrl);
+      await waitForLandingMotion(page, 'off');
+      await clickButton(page, 'เล่นภาพเคลื่อนไหว', HOME.hero);
+      await waitForLandingMotion(page, 'on');
+      const backgroundSeconds = await page.$eval(`${HOME.hero} img`, (image) =>
+        Number.parseFloat(getComputedStyle(image).animationDuration),
+      );
+      assert(backgroundSeconds >= 1, `ภาพพื้นหลังเล่นจบใน ${backgroundSeconds} วินาที เหมือนยังถูกตัดการเคลื่อนไหวอยู่`);
+    } finally {
+      await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
+    }
+
+    // กดหยุด: ไม่มีอะไรเคลื่อนไหว และโหลดหน้าใหม่แล้วยังนิ่ง แม้ระบบไม่ได้ขอลดการเคลื่อนไหว
+    await clickButton(page, 'หยุดภาพเคลื่อนไหว', HOME.hero);
+    await waitForLandingMotion(page, 'off');
+    await openFresh(page, siteUrl);
+    await waitForLandingMotion(page, 'off');
+    await clickButton(page, 'เล่นภาพเคลื่อนไหว', HOME.hero);
+    await waitForLandingMotion(page, 'on');
+  });
+
+  await run.check('หน้าแรก: ข้อความบนภาพพื้นหลังอ่านได้ทั้งส่วนแรกและแถบปิดท้าย วัดจากภาพหน้าจอจริง ทั้งกับภาพจริงและเมื่อภาพข้างหลังขาวล้วน', async () => {
+    const lowest = [];
+    for (const { label, selector } of PHOTO_BACKDROP_SECTIONS) {
+      // ภาพจริง: วัดที่จุดเริ่มต้นของภาพเคลื่อนไหว ตรงกับที่เห็นในภาพหน้าจอ
+      // ภาพขาวล้วน: กรณีที่อ่านยากที่สุด จึงวัดในจังหวะที่แสงรอบปุ่มจองสว่างที่สุดด้วย
+      const backdrops = [
+        { name: 'ภาพจริง', texts: await measureTextContrast(page, selector) },
+        {
+          name: 'ภาพขาวล้วน',
+          texts: await measureTextContrast(page, selector, { whiteBackdrop: true, motionProgress: HALO_PEAK }),
+        },
+      ];
+      for (const { name, texts } of backdrops) {
+        assert(texts.length > 0, `ไม่พบข้อความใน${label}`);
+        const [worst] = texts;
+        assert(
+          worst.ratio >= MIN_TEXT_CONTRAST,
+          `${label}บน${name}: "${worst.text}" ได้ ${worst.ratio.toFixed(2)}:1 (ตัวอักษร ${worst.color} บนพื้น ${worst.background})`,
+        );
+        lowest.push(`${label}บน${name} ${formatRatio(worst.ratio)}`);
+      }
+    }
+    // การวัดเลื่อนแถบปิดท้ายมาไว้กลางจอแล้ว เก็บภาพไว้เป็นหลักฐานก่อนกลับไปต้นหน้า
+    await run.capture('home-closing');
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    return `ต่ำสุดที่วัดได้: ${lowest.join(' · ')}`;
   });
 
   await run.check('หน้าแรก: แสดงห้องครบทุกห้องพร้อมความจุและราคา ทุกภาพโหลดได้ มีคำอธิบายภาพ และมีป้าย "ภาพประกอบ"', async () => {
