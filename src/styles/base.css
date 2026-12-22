@@ -1,7 +1,10 @@
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
+/* ค่าพื้นฐานของแอป ต่อจาก preflight ของ Tailwind */
+
+:root {
+  color-scheme: light;
+  /* ความสูงของแถบบนบนจอกว้าง และของแถบเมนูล่างบนมือถือ ใช้กับส่วนที่ตรึงไว้และระยะเผื่อตอนเลื่อน */
+  --header-height: 4rem;
+  --tabbar-height: 3.75rem;
 }
 
 html {
@@ -9,90 +12,85 @@ html {
   text-size-adjust: 100%;
   /* จองที่ของแถบเลื่อนไว้เสมอ หน้าจึงไม่ขยับเมื่อเปิดหน้าต่างโต้ตอบแล้วล็อกการเลื่อน */
   scrollbar-gutter: stable;
+  /* ช่องที่จองไว้ (เมื่อหน้าสั้นจนไม่มีแถบเลื่อน) และพื้นที่เลยขอบหน้าตอนเลื่อนสุด ใช้สีพื้นของ html
+     ตั้งเป็นสีขาวเท่ากับแถบบน แถบเมนูล่าง และส่วนท้าย แถบเหล่านั้นจึงต่อเนื่องถึงขอบจอ ส่วนสีพื้นของหน้าอยู่ที่ body */
+  background-color: theme('colors.white');
 }
 
-/* ล็อกการเลื่อนของหน้าเมื่อมีหน้าต่างโต้ตอบเปิดอยู่ */
+/* ล็อกการเลื่อนของหน้าเมื่อมีหน้าต่างโต้ตอบเปิดอยู่
+   ฉากหลังมืดของหน้าต่างคลุมไม่ถึงช่องที่จองไว้ให้แถบเลื่อน (ช่องนั้นอยู่นอกพื้นที่ของหน้าและใช้สีพื้นของ html)
+   จึงตั้งสีพื้นของ html ให้เท่ากับสีฉากหลังเมื่อทับบนพื้นหน้า ช่องจะมืดกลืนไปกับฉากหลัง ไม่ค้างเป็นแถบสว่างที่ขอบขวา
+   สีและความทึบต้องตรงกับ .modal::backdrop ใน components.css */
 html:has(dialog[open]) {
   overflow: hidden;
+  background-color: color-mix(in srgb, theme('colors.slate.900') 55%, theme('colors.canvas'));
 }
 
 body {
-  margin: 0;
-  min-width: 320px;
-  font-family: var(--font-body);
-  font-size: 1rem;
-  /* ภาษาไทยมีสระและวรรณยุกต์ซ้อนบนล่าง จึงใช้ระยะบรรทัดสูงกว่าปกติ */
+  @apply min-w-[320px] bg-canvas font-sans text-base text-ink antialiased;
+  /* ภาษาไทยมีสระและวรรณยุกต์ซ้อนบนล่าง จึงใช้ระยะบรรทัดสูงกว่าปกติ
+     ตั้งเป็นอัตราส่วน (ไม่มีหน่วย) เพื่อให้ข้อความทุกขนาดที่สืบทอดไปได้ระยะตามขนาดของตัวเอง */
   line-height: 1.6;
-  color: var(--ink);
-  background: var(--paper);
   overflow-wrap: break-word;
-  -webkit-font-smoothing: antialiased;
 }
 
 h1,
 h2,
 h3,
 h4 {
-  margin: 0;
-  font-family: var(--font-display);
-  font-weight: 600;
+  @apply font-semibold;
   line-height: 1.3;
+  /* หัวข้อสองบรรทัดแบ่งความยาวให้ใกล้กัน ไม่เหลือคำเดียวค้างบรรทัดล่าง */
   text-wrap: balance;
 }
 
-p,
-ul,
-ol,
-dl,
-dd,
-fieldset {
-  margin: 0;
+/* preflight ล้างขนาดของหัวข้อ จึงตั้งขนาดเริ่มต้นไว้สำหรับหัวข้อที่ไม่มีคลาสของตัวเอง */
+h1 {
+  @apply text-2xl;
 }
 
-ul,
-ol {
-  padding: 0;
-  list-style: none;
+h2 {
+  @apply text-xl;
 }
 
-fieldset {
-  min-width: 0;
-  padding: 0;
-  border: 0;
+h3 {
+  @apply text-lg;
 }
 
-legend {
-  padding: 0;
-}
-
-button,
-input,
-select,
-textarea {
-  font: inherit;
-  color: inherit;
+h4 {
+  @apply text-base;
 }
 
 a {
-  color: var(--accent-deep);
+  @apply text-primary-700 underline;
   text-underline-offset: 3px;
 }
 
 a:hover {
-  color: var(--accent);
+  @apply text-primary-800;
 }
 
-svg {
-  display: block;
+/* fieldset มีความกว้างขั้นต่ำเท่าเนื้อหาโดยปริยาย ซึ่งดันหน้าให้ล้นบนจอแคบ */
+fieldset {
+  min-width: 0;
 }
 
-table {
-  width: 100%;
-  border-collapse: collapse;
+input::placeholder,
+textarea::placeholder {
+  @apply text-slate-500;
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: theme('colors.primary.700');
+}
+
+::selection {
+  @apply bg-primary-200 text-ink;
 }
 
 :focus-visible {
-  outline: 3px solid var(--accent);
+  outline: 3px solid theme('colors.primary.600');
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -103,34 +101,22 @@ table {
 }
 
 .visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  clip-path: inset(50%);
-  white-space: nowrap;
-  border: 0;
+  @apply sr-only;
 }
 
 .icon {
-  flex: none;
+  @apply flex-none;
 }
 
 /* เบอร์โทรและจำนวนเงิน: ไม่ให้ตัดบรรทัดกลางค่า */
 .nowrap {
-  white-space: nowrap;
+  @apply whitespace-nowrap;
 }
 
 /* รหัสการจองและตัวเลขที่ต้องอ่านทีละตัว */
 .code {
-  font-family: var(--font-display);
-  font-weight: 600;
+  @apply whitespace-nowrap font-semibold tabular-nums;
   letter-spacing: 0.04em;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
 @media (prefers-reduced-motion: reduce) {

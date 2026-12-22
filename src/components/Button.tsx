@@ -2,7 +2,8 @@ import type { ButtonHTMLAttributes } from 'react';
 import { cx } from './cx';
 import { Icon, type IconName } from './Icon';
 
-type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
+/** cta = ปุ่มที่พาลูกค้าไปสู่การจอง (เลือกห้อง ส่งคำขอจอง) มีได้แบบเดียวต่อหนึ่งขั้น */
+type ButtonVariant = 'primary' | 'cta' | 'secondary' | 'ghost' | 'danger';
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
@@ -10,7 +11,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** แสดงตัวหมุนและปิดการกดซ้ำระหว่างรอผล */
   loading?: boolean;
   icon?: IconName;
-  /** ปุ่มหลักเต็มความกว้างทรง spacebar */
+  /** ปุ่มหลักเต็มความกว้างและสูงกว่าปุ่มทั่วไป */
   wide?: boolean;
 }
 

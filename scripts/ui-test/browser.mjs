@@ -246,8 +246,8 @@ export async function runAxe(page) {
   return page.evaluate(async () => {
     const { violations } = await window.axe.run(document, {
       runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
-      // ไม่ให้ axe ดาวน์โหลด stylesheet ของ Google Fonts มาอ่านเอง: ไม่มีกฎในชุดนี้ที่ใช้
-      // และ CSP ของเว็บจริงจะบล็อกคำขอนั้น จนขึ้นเป็น error ใน console ที่ไม่ได้มาจากเว็บ
+      // ให้ axe โหลดล่วงหน้าเฉพาะสื่อ ไม่ดาวน์โหลด stylesheet มาอ่านเอง: ไม่มีกฎในชุดนี้ที่ใช้
+      // และ CSP ของเว็บจริงจะบล็อกคำขอแบบนั้น จนขึ้นเป็น error ใน console ที่ไม่ได้มาจากเว็บ
       preload: { assets: ['media'] },
     });
     return violations.map((violation) => ({

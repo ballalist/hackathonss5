@@ -6,12 +6,7 @@ import { toShopDateTime } from './domain/time';
 import { bootWithHostState } from './platform/hostBridge';
 import { createInitialDraft, restoreDraft } from './state/BookingDraftProvider';
 import { demoControls } from './state/demoControls';
-import './styles/tokens.css';
-import './styles/base.css';
-import './styles/components.css';
-import './styles/shell.css';
-import './styles/customer.css';
-import './styles/staff.css';
+import './styles/index.css';
 
 bootWithHostState((savedDraft) => {
   const container = document.getElementById('root');

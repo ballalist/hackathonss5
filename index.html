@@ -3,20 +3,30 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#FFFFFF" />
     <title>จองห้องประชุม SPACEBAR</title>
     <meta
       name="claude:search"
-      content="ต้นแบบเว็บจองห้องประชุมของร้าน SPACEBAR ที่ใช้ข้อมูลตัวอย่าง ลูกค้าเลือกวัน เวลา และจำนวนคน ดูห้องว่าง ส่งคำขอจอง แล้วติดตามสถานะ ส่วนพนักงานดูตารางห้องรายวันและยืนยัน เช็กอิน ยกเลิก หรือบันทึกไม่มาตามนัด หน้าจอโทนสว่าง ปุ่มทรงคีย์แคป ใช้ได้ทั้งมือถือและเดสก์ท็อป เรียกอีกอย่างว่า meeting room booking prototype หรือระบบจองห้อง"
+      content="ต้นแบบเว็บจองห้องประชุมของร้าน SPACEBAR ที่ใช้ข้อมูลตัวอย่าง ลูกค้าเลือกวัน เวลา และจำนวนคน ดูห้องว่าง ส่งคำขอจอง แล้วติดตามสถานะ ส่วนพนักงานดูตารางห้องรายวันและยืนยัน เช็กอิน ยกเลิก หรือบันทึกไม่มาตามนัด หน้าจอโทนฟ้าสว่าง เมนูแถบล่างบนมือถือ ใช้ได้ทั้งมือถือและเดสก์ท็อป เรียกอีกอย่างว่า meeting room booking prototype หรือระบบจองห้อง"
     />
     <link
       rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232B4FD8'/%3E%3Crect x='6' y='18' width='20' height='6' rx='2' fill='%23fff'/%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230369A1'/%3E%3Crect x='6' y='18' width='20' height='6' rx='2' fill='%23fff'/%3E%3C/svg%3E"
     />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- ฟอนต์อยู่ในโปรเจกต์เอง (ดู src/styles/fonts.css) โหลดสองไฟล์ที่ทุกหน้าใช้ไว้ล่วงหน้า ลดช่วงที่ข้อความแสดงด้วยฟอนต์สำรอง -->
     <link
-      href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap"
-      rel="stylesheet"
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      href="./node_modules/@fontsource-variable/noto-sans-thai/files/noto-sans-thai-thai-wght-normal.woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      href="./node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2"
+      crossorigin
     />
   </head>
   <body>

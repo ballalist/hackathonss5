@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
 import { Field } from '../../components/Field';
+import { Icon } from '../../components/Icon';
 import { toApiError } from '../../services/bookingApi';
 import { staffAuth } from '../../state/services';
 import { useToast } from '../../state/ToastProvider';
@@ -60,6 +61,12 @@ export function StaffLoginPage() {
   return (
     <div className="page staff-login">
       <header className="page__head">
+        <span
+          className="mb-3 inline-flex h-12 w-12 items-center justify-center rounded-lg bg-primary-100 text-primary-700"
+          aria-hidden="true"
+        >
+          <Icon name="lock" size={24} />
+        </span>
         <h1 className="page__title" id={STAFF_LOGIN_TITLE_ID} tabIndex={-1}>
           เข้าสู่ระบบพนักงาน
         </h1>

@@ -311,7 +311,7 @@ export function DetailsStep({ headingRef }: { headingRef: RefObject<HTMLHeadingE
           </section>
 
           <div className="cta">
-            <Button type="submit" variant="primary" wide loading={isSaving}>
+            <Button type="submit" variant="cta" wide loading={isSaving}>
               {isSaving ? 'กำลังส่งคำขอ' : 'ส่งคำขอจอง'}
             </Button>
             <p className="cta__note">ยังไม่มีการเรียกเก็บเงินในขั้นตอนนี้</p>

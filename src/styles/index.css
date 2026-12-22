@@ -1,0 +1,22 @@
+/*
+ * จุดรวม stylesheet ของแอป ลำดับในไฟล์นี้คือลำดับของ CSS ที่ได้
+ *
+ * 1. base ของ Tailwind (preflight) แล้วตามด้วยฟอนต์และค่าพื้นฐานของแอป
+ * 2. คลาสของ component (ปุ่ม ฟอร์ม การ์ด ...) และของแต่ละหน้า เขียนด้วย @apply และ theme() ของ Tailwind
+ *    ค่าทุกค่าจึงมาจาก tailwind.config.ts ที่เดียว
+ * 3. utility ของ Tailwind อยู่ท้ายสุด คลาส utility ที่ใส่ใน JSX จึงทับคลาสของ component ได้เสมอ
+ *
+ * ไฟล์ของแอปไม่ห่อด้วย @layer เพราะ Tailwind ตัดคลาสใน @layer ที่หาไม่เจอในซอร์สทิ้ง
+ * ซึ่งรวมถึงคลาสที่ประกอบชื่อตอนรัน เช่น badge--pending หรือ btn--primary
+ */
+@import 'tailwindcss/base';
+@import './fonts.css';
+@import './base.css';
+
+@import 'tailwindcss/components';
+@import './components.css';
+@import './shell.css';
+@import './customer.css';
+@import './staff.css';
+
+@import 'tailwindcss/utilities';

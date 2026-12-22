@@ -11,7 +11,7 @@
  *     เว็บที่ขึ้นระบบแล้ว        → รายงานที่ docs/postdeploy/ui-test-results.md ภาพที่ docs/postdeploy/screenshots
  *
  * ข้อมูลของเว็บเก็บในเบราว์เซอร์ที่ใช้ทดสอบเท่านั้น การทดสอบเว็บจริงจึงไม่ทิ้งรายการจองไว้ให้ผู้ใช้อื่นเห็น
- * ต้องมี Microsoft Edge หรือ Google Chrome ในเครื่อง (หรือระบุ BROWSER_PATH) และต่ออินเทอร์เน็ตเพื่อโหลดฟอนต์
+ * ต้องมี Microsoft Edge หรือ Google Chrome ในเครื่อง (หรือระบุ BROWSER_PATH) การทดสอบไฟล์ใน dist/ ไม่ต้องต่ออินเทอร์เน็ต
  */
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';

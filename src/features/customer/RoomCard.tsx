@@ -73,7 +73,7 @@ export function RoomCard({ result, selection, blockingBookings, onSelect, onPick
               {quote.deposit > 0 && ` · มัดจำ ${formatBaht(quote.deposit)}`}
             </span>
           </div>
-          <Button variant="primary" icon="arrowRight" onClick={() => onSelect(room.id)}>
+          <Button variant="cta" icon="arrowRight" onClick={() => onSelect(room.id)}>
             เลือกห้อง {room.name}
           </Button>
         </footer>

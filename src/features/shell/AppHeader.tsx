@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { Icon, type IconName } from '../../components/Icon';
 import { businessRules } from '../../domain/businessRules';
 import { buildStaffQueue } from '../../domain/staffBoard';
 import { useBookingData } from '../../state/BookingDataProvider';
@@ -6,14 +7,18 @@ import { useNow } from '../../state/ClockProvider';
 import { useSignedInStaff } from '../../state/staffSession';
 import type { Route } from '../../state/useHashRoute';
 
-const NAV_ITEMS: Array<{ route: Route; label: string }> = [
-  { route: 'book', label: 'จองห้อง' },
-  { route: 'my-bookings', label: 'การจองของฉัน' },
-  { route: 'staff', label: 'พนักงาน' },
-  { route: 'rules', label: 'กติกา' },
+const NAV_ITEMS: Array<{ route: Route; label: string; icon: IconName }> = [
+  { route: 'book', label: 'จองห้อง', icon: 'calendarPlus' },
+  { route: 'my-bookings', label: 'การจองของฉัน', icon: 'ticket' },
+  { route: 'staff', label: 'พนักงาน', icon: 'briefcase' },
+  { route: 'rules', label: 'กติกา', icon: 'book' },
 ];
 
-/** แถบบนของแอป: ชื่อร้านและเมนูหลัก เมนูพนักงานแสดงจำนวนงานที่รอจัดการให้ผู้ที่เข้าสู่ระบบแล้วเท่านั้น */
+/**
+ * แถบบนของแอป: ชื่อร้านและเมนูหลัก เมนูพนักงานแสดงจำนวนงานที่รอจัดการให้ผู้ที่เข้าสู่ระบบแล้วเท่านั้น
+ * เมนูหลักอยู่ที่นี่ที่เดียว: มือถือแสดงเป็นแถบล่างที่ตรึงกับจอ จอกว้างแสดงในแถบบน (จัดด้วย CSS)
+ * ทุกเมนูมีไอคอนคู่กับชื่อ ไอคอนเป็นของตกแต่ง ชื่อเมนูคือสิ่งที่โปรแกรมอ่านหน้าจออ่าน
+ */
 export function AppHeader({ route }: { route: Route }) {
   const { bookings } = useBookingData();
   const now = useNow();
@@ -36,7 +41,10 @@ export function AppHeader({ route }: { route: Route }) {
                   href={`#${item.route}`}
                   aria-current={route === item.route ? 'page' : undefined}
                 >
-                  {item.label}
+                  <span className="app-nav__icon">
+                    <Icon name={item.icon} size={20} />
+                  </span>
+                  <span className="app-nav__label">{item.label}</span>
                   {item.route === 'staff' && isStaffSignedIn && queueCount > 0 && (
                     <span className="app-nav__count">
                       {queueCount}

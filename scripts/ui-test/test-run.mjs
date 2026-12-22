@@ -60,7 +60,20 @@ export class TestRun {
     if (scrollY > 0) await this.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
     await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
     const file = `${this.viewport.name}-${name}.png`;
-    await this.page.screenshot({ path: path.join(this.screenshotDir, file), fullPage });
+    // ภาพเต็มหน้าบนจอที่เมนูหลักเป็นแถบล่างตรึงกับจอ (มือถือ): ขยายจอให้สูงเท่าหน้าก่อนเก็บภาพ แถบจึงอยู่ท้ายภาพ
+    // เหมือนตอนผู้ใช้เลื่อนถึงท้ายหน้า (ค่าเริ่มต้นเก็บภาพเลยขอบจอโดยไม่ขยายจอ แถบที่ตรึงไว้จะถูกวาดคากลางภาพ)
+    // จอกว้างไม่มีแถบล่างจึงใช้ค่าเริ่มต้น ซึ่งไม่รวมช่องของแถบเลื่อนไว้ในภาพ
+    const hasFixedBottomBar =
+      fullPage &&
+      (await this.page.evaluate(() => {
+        const nav = document.querySelector('.app-nav');
+        return nav !== null && getComputedStyle(nav).position === 'fixed';
+      }));
+    await this.page.screenshot({
+      path: path.join(this.screenshotDir, file),
+      fullPage,
+      captureBeyondViewport: !hasFixedBottomBar,
+    });
     if (scrollY > 0) await this.page.evaluate((top) => window.scrollTo({ top, behavior: 'instant' }), scrollY);
     this.screenshots.push({ file, name });
   }

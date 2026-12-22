@@ -1,26 +1,39 @@
-/* โครงของแอป: แถบบน เนื้อหาหลัก ท้ายหน้า และหน้ากติกา */
+/* โครงของแอป: แถบบน เมนูหลัก เนื้อหาหลัก ท้ายหน้า และหน้ากติกา */
+
+:root {
+  /* ระยะขอบซ้ายขวาของหน้า: 12.8 px บนจอ 320 px แล้วค่อยกว้างขึ้นจนถึง 16 px และ 24 px บนจอกว้าง */
+  --gutter: clamp(12px, 4vw, 16px);
+}
+
+@media screen(md) {
+  :root {
+    --gutter: 24px;
+  }
+}
 
 .app {
-  display: flex;
-  flex-direction: column;
-  min-height: 100dvh;
+  @apply flex min-h-dvh flex-col;
+  /* มือถือ: เว้นที่ท้ายหน้าเท่าแถบเมนูล่าง ส่วนท้ายหน้าจึงเลื่อนพ้นแถบได้ */
+  padding-bottom: var(--tabbar-height);
+}
+
+/* แถบเมนูล่างตรึงอยู่กับจอ เมื่อเบราว์เซอร์เลื่อนไปหาส่วนที่ได้โฟกัสจึงต้องเว้นที่ไว้ ไม่ให้ถูกแถบบัง (WCAG 2.4.11) */
+html {
+  scroll-padding-bottom: calc(var(--tabbar-height) + 16px);
 }
 
 .skip-link {
-  position: absolute;
+  @apply absolute left-3 z-skip rounded-b bg-primary-700 px-4 py-2.5 font-semibold text-white no-underline;
   top: -80px;
-  left: 12px;
-  z-index: 100;
-  padding: 10px 16px;
-  border-radius: 0 0 var(--radius) var(--radius);
-  background: var(--accent);
-  color: #fff;
-  font-weight: 600;
+}
+
+.skip-link:hover {
+  @apply text-white;
 }
 
 .skip-link:focus {
+  @apply text-white;
   top: 0;
-  color: #fff;
   outline-color: #fff;
   outline-offset: -5px;
 }
@@ -28,348 +41,279 @@
 /* ---------- แถบบน ---------- */
 
 .app-header {
-  background: var(--ink);
-  color: #fff;
+  @apply border-b border-line bg-white;
 }
 
 .app-header__inner {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  max-width: var(--page-max);
-  margin: 0 auto;
-  padding: 10px 8px 0;
+  @apply mx-auto flex max-w-page items-center justify-between gap-4 py-2.5;
+  padding-inline: var(--gutter);
 }
 
 .brand {
-  display: inline-flex;
-  flex-direction: column;
-  align-self: flex-start;
-  gap: 4px;
-  margin-left: 8px;
-  padding: 2px 0;
-  color: #fff;
-  text-decoration: none;
+  @apply inline-flex flex-col gap-1 py-0.5 text-ink no-underline;
 }
 
 .brand:hover {
-  color: #fff;
+  @apply text-ink;
 }
 
 .brand:focus-visible {
-  outline-color: #fff;
   outline-offset: 4px;
 }
 
 .brand__name {
-  font: 700 1.25rem/1 var(--font-display);
+  @apply text-xl font-extrabold leading-none;
   letter-spacing: 0.16em;
 }
 
 /* ปุ่ม spacebar ใต้ชื่อร้าน */
 .brand__bar {
-  width: 100%;
-  height: 8px;
-  border-radius: 3px;
-  background: #8fa6ff;
-  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.3);
+  @apply h-1.5 w-full rounded-full bg-primary-600;
+}
+
+/* ---------- เมนูหลัก ----------
+   มือถือ: แถบล่างตรึงกับจอ มีไอคอนคู่กับชื่อเมนู อยู่ในระยะนิ้วโป้ง
+   จอกว้าง (md ขึ้นไป): เมนูอยู่ในแถบบนข้างชื่อร้าน */
+
+.app-nav {
+  @apply fixed inset-x-0 bottom-0 z-tabbar border-t border-line bg-white;
+  box-shadow: 0 -6px 16px -10px rgb(15 23 42 / 0.18);
 }
 
 .app-nav__list {
-  display: flex;
-  justify-content: space-between;
+  @apply mx-auto flex max-w-lg;
+  height: var(--tabbar-height);
+}
+
+/* แต่ละเมนูกว้างตามชื่อของตัวเองแล้วแบ่งที่ว่างที่เหลือเท่ากัน ชื่อยาวจึงไม่ถูกบีบบนจอ 320 px */
+.app-nav__list > li {
+  @apply flex min-w-0;
+  flex: 1 1 auto;
 }
 
 .app-nav__link {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: var(--tap);
-  /* จอแคบสุด (320px) เมนูสี่รายการพร้อมป้ายจำนวนต้องพอดีแถวเดียว จอกว้างขึ้นจึงค่อยเพิ่มระยะ */
-  padding: 0 clamp(3px, 1.6vw, 8px);
-  border-bottom: 3px solid transparent;
-  font-size: 0.875rem;
-  font-weight: 500;
-  color: #d5dbe5;
-  text-decoration: none;
-  white-space: nowrap;
+  @apply relative flex w-full flex-col items-center justify-center gap-0.5 whitespace-nowrap px-1 text-2xs font-medium text-ink-soft no-underline transition-colors duration-fast;
 }
 
 .app-nav__link:hover {
-  color: #fff;
+  @apply text-primary-800;
 }
 
 .app-nav__link[aria-current='page'] {
-  border-bottom-color: #8fa6ff;
-  font-weight: 600;
-  color: #fff;
+  @apply font-semibold text-primary-700;
 }
 
 .app-nav__link:focus-visible {
-  outline-color: #fff;
-  outline-offset: -4px;
+  outline-offset: -3px;
+}
+
+/* หน้าที่เปิดอยู่: ไอคอนมีพื้นทรงแคปซูล นอกเหนือจากสีและน้ำหนักของตัวอักษร */
+.app-nav__icon {
+  @apply flex h-7 w-12 items-center justify-center rounded-full transition-colors duration-fast;
+}
+
+.app-nav__link[aria-current='page'] .app-nav__icon {
+  @apply bg-primary-100;
 }
 
 .app-nav__count {
+  @apply absolute rounded-full bg-warn-300 px-1.5 text-center text-2xs font-bold tabular-nums text-slate-900;
+  top: 4px;
+  left: calc(50% + 6px);
   min-width: 20px;
   height: 20px;
-  padding: 0 6px;
-  border-radius: 999px;
-  background: #ffd166;
-  color: var(--ink);
-  font: 700 0.75rem/20px var(--font-display);
-  text-align: center;
+  line-height: 20px;
 }
 
-@media (min-width: 768px) {
-  .app-header {
-    position: sticky;
-    top: 0;
-    z-index: 20;
+@media screen(md) {
+  .app {
+    padding-bottom: 0;
   }
 
-  /* แถบบนตรึงอยู่กับจอ เมื่อเบราว์เซอร์เลื่อนไปหาส่วนที่ได้โฟกัสจึงต้องเว้นที่ไว้ ไม่ให้ถูกแถบบัง (WCAG 2.4.11) */
+  /* แถบบนตรึงอยู่กับจอแทนแถบล่าง ระยะเผื่อของการเลื่อนจึงย้ายมาอยู่ด้านบน */
   html {
     scroll-padding-top: calc(var(--header-height) + 16px);
+    scroll-padding-bottom: 0;
+  }
+
+  .app-header {
+    @apply sticky top-0 z-header;
+    box-shadow: 0 6px 16px -14px rgb(15 23 42 / 0.25);
   }
 
   .app-header__inner {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
+    @apply py-0;
     min-height: var(--header-height);
-    padding: 0 24px;
   }
 
-  .brand {
-    align-self: center;
-    margin-left: 0;
+  .app-nav {
+    @apply static border-t-0 bg-transparent;
+    box-shadow: none;
   }
 
   .app-nav__list {
-    gap: 4px;
+    @apply h-auto max-w-none gap-1;
+  }
+
+  .app-nav__list > li {
+    flex: none;
   }
 
   .app-nav__link {
-    min-height: var(--header-height);
-    padding: 0 14px;
-    font-size: 0.9375rem;
+    @apply min-h-tap w-auto flex-row gap-2 rounded-full px-3.5 text-sm;
+  }
+
+  .app-nav__link:hover {
+    @apply bg-slate-100 text-ink;
+  }
+
+  .app-nav__link[aria-current='page'] {
+    @apply bg-primary-50 text-primary-800;
+  }
+
+  .app-nav__link:focus-visible {
+    outline-offset: 2px;
+  }
+
+  .app-nav__icon,
+  .app-nav__link[aria-current='page'] .app-nav__icon {
+    @apply h-auto w-auto rounded-none bg-transparent;
+  }
+
+  .app-nav__count {
+    @apply static;
   }
 }
 
 /* ---------- แถบเวลาจำลอง ---------- */
 
 .clock-notice {
-  border-bottom: 1px solid var(--warn-line);
-  background: var(--warn-soft);
+  @apply border-b border-warn-200 bg-warn-50;
 }
 
 .clock-notice__inner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 12px;
-  max-width: var(--page-max);
-  margin: 0 auto;
-  padding: 8px 12px;
+  @apply mx-auto flex max-w-page flex-wrap items-center gap-x-3 gap-y-1.5 py-2;
+  padding-inline: var(--gutter);
 }
 
 .clock-notice__inner > .icon {
-  color: var(--warn);
+  @apply text-warn-800;
 }
 
 .clock-notice__text {
+  @apply text-sm;
   flex: 1 1 240px;
-  font-size: 0.9375rem;
-}
-
-@media (min-width: 768px) {
-  .clock-notice__inner {
-    padding-inline: 24px;
-  }
 }
 
 /* ---------- เนื้อหาหลัก ---------- */
 
 .app__main {
-  flex: 1;
-  width: 100%;
-  max-width: var(--page-max);
-  margin: 0 auto;
-  padding: 20px 12px 48px;
+  @apply mx-auto w-full max-w-page flex-1 pb-12 pt-5 md:pb-16 md:pt-8;
+  padding-inline: var(--gutter);
 }
 
 .page {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  min-width: 0;
+  @apply flex min-w-0 flex-col gap-5 md:gap-6;
 }
 
 .page--narrow {
-  width: 100%;
-  max-width: 760px;
-  margin: 0 auto;
+  @apply mx-auto w-full max-w-3xl;
 }
 
 .page__title {
-  font-size: clamp(1.5rem, 1.25rem + 1.2vw, 2rem);
+  @apply text-2xl font-bold md:text-3xl;
   letter-spacing: -0.01em;
 }
 
 .page__lead {
-  max-width: 62ch;
-  margin-top: 4px;
-  color: var(--ink-soft);
-}
-
-@media (min-width: 768px) {
-  .app__main {
-    padding: 32px 24px 64px;
-  }
-
-  .page {
-    gap: 24px;
-  }
+  @apply mt-1 max-w-[62ch] text-ink-soft;
 }
 
 /* ---------- ท้ายหน้าและเครื่องมือทดสอบ ---------- */
 
 .app-footer {
-  border-top: 1px solid var(--line);
-  background: var(--surface);
+  @apply border-t border-line bg-white;
 }
 
 .app-footer__inner {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  max-width: var(--page-max);
-  margin: 0 auto;
-  padding: 20px 12px 28px;
+  @apply mx-auto flex max-w-page flex-col gap-3 pb-7 pt-5;
+  padding-inline: var(--gutter);
 }
 
 .app-footer__note {
-  font-size: 0.875rem;
-  color: var(--ink-soft);
+  @apply text-sm text-ink-soft;
 }
 
 .demo-tools {
-  border: 1px dashed var(--line-strong);
-  border-radius: var(--radius);
-  background: var(--paper);
+  @apply rounded border border-dashed border-slate-400 bg-slate-50;
 }
 
 .demo-tools__summary {
-  padding: 10px 14px;
-  font-weight: 600;
-  cursor: pointer;
+  @apply cursor-pointer rounded px-3.5 py-2.5 font-semibold;
 }
 
 .demo-tools__body {
-  display: grid;
-  gap: 20px;
-  padding: 4px 14px 16px;
+  @apply grid gap-5 px-3.5 pb-4 pt-1 lg:grid-cols-3;
 }
 
 .demo-tools__group {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-2);
-  min-width: 0;
+  @apply flex min-w-0 flex-col items-start gap-2;
 }
 
 .demo-tools__title {
-  font-size: 0.9375rem;
+  @apply text-sm;
 }
 
 .demo-tools__text {
-  font-size: 0.875rem;
-  color: var(--ink-soft);
+  @apply text-sm text-ink-soft;
 }
 
 .demo-tools__row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--space-2);
-}
-
-@media (min-width: 768px) {
-  .app-footer__inner {
-    padding-inline: 24px;
-  }
-}
-
-@media (min-width: 960px) {
-  .demo-tools__body {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
+  @apply flex flex-wrap items-start gap-2;
 }
 
 /* ---------- หน้ากติกา ---------- */
 
 .rules-section__lead {
-  margin-bottom: var(--space-3);
-  font-size: 0.9375rem;
-  color: var(--ink-soft);
+  @apply mb-3 text-sm text-ink-soft;
 }
 
 .rule-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
+  @apply flex flex-col gap-2;
 }
 
 .rule-item {
-  display: grid;
+  @apply grid items-start gap-x-3 gap-y-1.5 px-4 py-3 shadow-none;
   grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-  gap: 6px 12px;
-  padding: 12px 16px;
-  box-shadow: none;
 }
 
 .rule-item__id {
-  padding: 2px 8px;
-  border-radius: 6px;
-  background: var(--ink);
-  color: #fff;
-  font-size: 0.8125rem;
+  @apply rounded-md border border-primary-200 bg-primary-50 px-2 py-px text-xs text-primary-800;
   line-height: 1.5;
 }
 
 .rule-item__statement {
-  font-weight: 600;
+  @apply font-semibold;
 }
 
 .rule-item__usage {
-  margin-top: 2px;
-  font-size: 0.9375rem;
-  color: var(--ink-soft);
+  @apply mt-0.5 text-sm text-ink-soft;
 }
 
 .rule-item__label {
-  display: inline-block;
-  margin-right: var(--space-2);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: var(--ink);
+  @apply mr-2 inline-block text-xs font-semibold text-ink;
 }
 
 .rule-item__tag {
-  grid-column: 2;
-  justify-self: start;
+  @apply col-start-2 justify-self-start;
 }
 
-@media (min-width: 640px) {
+@media screen(sm) {
   .rule-item {
     grid-template-columns: auto minmax(0, 1fr) auto;
   }
 
   .rule-item__tag {
-    grid-column: 3;
-    grid-row: 1;
+    @apply col-start-3 row-start-1;
   }
 }
