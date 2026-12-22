@@ -13,6 +13,8 @@
 | --- | --- |
 | Claude Artifact | https://claude.ai/artifact/Sc5cBE3buzwNYsVjKvQHVJ (สร้างจาก `dist/` ของ repo นี้ จึงเป็นเว็บชุดเดียวกัน) |
 | โค้ด | repo นี้ |
+| เว็บที่ขึ้นระบบแล้ว | https://debondspace.web.app (Firebase Hosting ขึ้นโดย GitHub Actions ดู[คู่มือขึ้นระบบ](docs/deployment.md)) |
+| ผลตรวจหลังขึ้นระบบ | [docs/postdeploy](docs/postdeploy) (ตรวจด้วยคำขอ HTTP และทดสอบหน้าจอบนเว็บจริง) |
 | ผลทดสอบ desktop และมือถือ | [docs/ui-test-results.md](docs/ui-test-results.md) พร้อมภาพใน [docs/screenshots](docs/screenshots) |
 | บันทึกการทำงานกับ AI และรอบแก้ไข | [docs/ai-iteration.md](docs/ai-iteration.md) |
 
@@ -40,15 +42,15 @@ npm run dev        # เปิด http://localhost:5173
 
 ## ขึ้นระบบ (deploy)
 
-เว็บนี้ขึ้นให้เปิดจากอินเทอร์เน็ตได้ด้วย Docker (nginx) บนเครื่อง free tier หลัง Cloudflare Tunnel และมี GitHub Actions ตรวจโค้ด สร้าง release แล้วตรวจเว็บจริงให้ทุกครั้งที่ push
+เว็บนี้ขึ้นอยู่บน Firebase Hosting ที่ https://debondspace.web.app ทุกครั้งที่ push ขึ้น branch `develop` GitHub Actions จะตรวจโค้ด build ทดสอบกับตัวจำลองของ Hosting ขึ้น release แล้วตรวจเว็บจริงให้ โดยยืนยันตัวกับ Google Cloud ด้วย token อายุสั้น จึงไม่มี key หรือค่าลับอยู่ใน repo
 
-ขั้นตอนตั้งค่าครั้งแรก ตัวแปร environment คำสั่ง start/restart/ย้อนรุ่น port ที่ใช้ และวิธีตรวจหลังขึ้นระบบ อยู่ที่ [docs/deployment.md](docs/deployment.md)
+ขั้นตอนตั้งค่าครั้งแรก ตัวแปร environment การขึ้นรุ่น ย้อนรุ่น ปิดและเปิดเว็บ ความปลอดภัยพื้นฐาน และวิธีตรวจหลังขึ้นระบบ อยู่ที่ [docs/deployment.md](docs/deployment.md)
 
-ลอง image ในเครื่อง (ต้องมี Docker)
+ลองในเครื่องภายใต้ค่าตั้งของ Hosting ชุดเดียวกับเว็บจริง (ต้องมี Node.js 22 ขึ้นไป)
 
 ```bash
-docker build --tag spacebar-web .
-docker run --rm --publish 127.0.0.1:8080:8080 spacebar-web    # เปิด http://127.0.0.1:8080
+npm run build
+npx firebase-tools@16.0.1 emulators:start --only hosting --project demo-ss4-bond    # เปิด http://127.0.0.1:5000
 ```
 
 ## หน้าจอ
@@ -136,8 +138,7 @@ src/
   platform/    ส่วนเชื่อมกับ Claude Artifact (เก็บแบบร่างระหว่างอัปเดตหน้า และส่งออกรายการให้ครบทุกแถว)
 scripts/       ชุดทดสอบหน้าจอบนเบราว์เซอร์จริง และตัวตรวจเว็บหลังขึ้นระบบ
 docs/          ผลทดสอบ ภาพหน้าจอ บันทึกการทำงานกับ AI และคู่มือขึ้นระบบ
-deploy/        config ของ nginx และไฟล์สำหรับเครื่อง host (compose สคริปต์อัปเดต systemd timer)
-Dockerfile     build เว็บแล้วใส่ใน image ของ nginx
+firebase.json  ค่าตั้งของ Firebase Hosting: โฟลเดอร์ที่เสิร์ฟ header ความปลอดภัย และกฎ cache
 .github/       workflow CI/CD ของ GitHub Actions
 ```
 

@@ -5,6 +5,10 @@ name: CI/CD
 on:
   push:
     branches: [develop, main]
+    # commit ที่แก้เฉพาะเอกสารไม่ต้องขึ้นรุ่นใหม่ เว็บจริงจึงคงเป็น commit ที่ผลตรวจใน docs/postdeploy อ้างถึง
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
   pull_request:
   workflow_dispatch:
 
