@@ -67,6 +67,10 @@ export function Modal({ title, onClose, children, size = 'md', busy = false }: M
         handedOverOpener = null;
         // ยังอยู่ (StrictMode เรียกซ้ำ) หรือมีหน้าต่างอื่นเปิดต่อ: หน้าต่างนั้นรับช่วงไปแล้ว
         if (dialog.isConnected || document.querySelector('dialog[open]')) return;
+        // คืนโฟกัสเฉพาะเมื่อโฟกัสหลุดไปที่ body ถ้าหน้าที่มาแทนวางโฟกัสไว้แล้ว ไม่ดึงกลับ
+        // (เช่น ออกจากระบบในจังหวะที่หน้าต่างเพิ่งปิด: โฟกัสต้องอยู่ที่หัวข้อของฟอร์มเข้าสู่ระบบ ไม่ใช่เนื้อหาหลัก)
+        const active = document.activeElement;
+        if (active && active !== document.body) return;
         const target = opener?.isConnected ? opener : findFocusFallback(group);
         target?.focus({ preventScroll: true });
       });

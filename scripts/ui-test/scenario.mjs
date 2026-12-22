@@ -626,24 +626,38 @@ async function staffHandlesBookings(run) {
     await clickButton(page, 'วันนี้', '.day-nav');
   });
 
-  await run.check('เจ้าของร้านตัดสิน: บัญชีพนักงานบันทึกผลตัดสินไม่ได้ ออกจากระบบแล้วเข้าด้วยบัญชีเจ้าของร้านจึงบันทึกได้ และประวัติแยกชื่อผู้ทำของแต่ละขั้น', async () => {
-    const openDetail = `รายละเอียด ${run.bookingCode}`;
+  await run.check('บัญชีพนักงานบันทึกผลตัดสินไม่ได้ และออกจากระบบในจังหวะที่หน้าต่างเพิ่งปิด: โฟกัสไปที่หัวข้อของฟอร์มเข้าสู่ระบบ และไม่เห็นข้อมูลของร้าน', async () => {
     await setDate(page, '#day-nav-date', SCENARIO.tomorrow);
-    await clickButton(page, openDetail, '.booking-table');
+    await clickButton(page, `รายละเอียด ${run.bookingCode}`, '.booking-table');
     await waitForText(page, 'เฉพาะเจ้าของร้านที่บันทึกผลตัดสินได้', `${DIALOG} .owner-form`);
     assert((await page.$(`${DIALOG} #owner-note`)) === null, 'บัญชีพนักงานยังเห็นช่องบันทึกผลตัดสิน');
-    await page.keyboard.press('Escape');
-    await waitForGone(page, DIALOG);
 
-    await clickButton(page, 'ออกจากระบบ', '.staff-head');
+    // เบราว์เซอร์แจ้งว่าหน้าต่างปิด (เหตุการณ์ close) ในเฟรมถัดไป ถ้าออกจากระบบก่อนเฟรมนั้น การคืนโฟกัสของหน้าต่าง
+    // ที่ปิดต้องไม่ดึงโฟกัสไปจากฟอร์มเข้าสู่ระบบ (รอบ CI ที่ 6 ไม่ผ่านที่จุดนี้บนเว็บจริงขนาดมือถือ)
+    // จังหวะนี้แคบกว่าหนึ่งเฟรม กดทีละครั้งจะทันบ้างไม่ทันบ้าง จึงสั่งปิดและกดออกจากระบบในคราวเดียวจากในหน้า
+    await page.evaluate(() => {
+      document.querySelector('dialog[open]').close();
+      [...document.querySelectorAll('.staff-head button')]
+        .find((button) => button.innerText.trim() === 'ออกจากระบบ')
+        .click();
+    });
     await waitForFocus(page, 'หัวข้อของฟอร์มเข้าสู่ระบบ', () => document.activeElement?.id === 'staff-login-title');
     const leaked = await visibleStaffContent(page);
     assert(leaked.length === 0, `ออกจากระบบแล้วยังเห็น ${leaked.join(', ')}`);
+  });
+
+  await run.check('เจ้าของร้านตัดสิน: เข้าสู่ระบบด้วยบัญชีเจ้าของร้านแล้วบันทึกผลตัดสินได้ และประวัติแยกชื่อผู้ทำของแต่ละขั้น', async () => {
+    // เริ่มจากฟอร์มเข้าสู่ระบบเสมอ แม้รายการตรวจก่อนหน้าไม่ผ่านและยังค้างอยู่ในบัญชีพนักงาน
+    if (await page.$(DIALOG)) {
+      await page.keyboard.press('Escape');
+      await waitForGone(page, DIALOG);
+    }
+    if (await page.$('.staff-head')) await clickButton(page, 'ออกจากระบบ', '.staff-head');
     await signIn(page, ACCOUNTS.owner);
 
     // หน้าพนักงานเปิดใหม่ที่วันนี้เสมอ จึงเลือกวันของรายการอีกครั้ง
     await setDate(page, '#day-nav-date', SCENARIO.tomorrow);
-    await clickButton(page, openDetail, '.booking-table');
+    await clickButton(page, `รายละเอียด ${run.bookingCode}`, '.booking-table');
     await replaceText(page, '#owner-note', 'อนุญาตให้จ่ายมัดจำในวันใช้ห้องได้เฉพาะครั้งนี้');
     await click(page, `${DIALOG} .owner-form button[type="submit"]`);
     await waitForText(page, 'บันทึกผลตัดสินแล้ว', `${DIALOG} .owner-form`);
@@ -802,7 +816,7 @@ async function narrowestScreenStillFits(run) {
       // ฟอร์มเข้าสู่ระบบตรวจเป็นขั้นสุดท้าย เพราะเมนูกว้างที่สุดตอนยังแสดงจำนวนงาน ซึ่งตรวจไปแล้วด้านบน
       await goTo(page, 'staff');
       await clickButton(page, 'ออกจากระบบ', '.staff-head');
-      await waitForSelector(page, '#staff-username');
+      await waitForFocus(page, 'หัวข้อของฟอร์มเข้าสู่ระบบ', () => document.activeElement?.id === 'staff-login-title');
       await run.inspect('จอ 320 px: ฟอร์มเข้าสู่ระบบพนักงาน', { axe: false });
       const loginOverflowPx = run.layoutAudits.at(-1).overflowPx;
       if (loginOverflowPx > 0) problems.push(`ฟอร์มเข้าสู่ระบบล้น ${loginOverflowPx}px`);

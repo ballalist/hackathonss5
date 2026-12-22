@@ -289,7 +289,7 @@ npm run test:ui:deployed -- --url https://devbond.space
 | คำสั่ง | ตรวจอะไร | ผลอยู่ที่ |
 | --- | --- | --- |
 | `check:deploy` | 13 รายการ: หน้าแรกและไฟล์ประกอบโหลดได้ รุ่นที่ขึ้นอยู่ ข้อมูลรุ่นไม่ถูกเก็บ cache เส้นทางที่ไม่มีตอบ 404 การส่งต่อไป HTTPS และ header ของคำตอบ 7 รายการ (เช่น HSTS และ CSP) | [`docs/postdeploy/http-check-results.md`](postdeploy/http-check-results.md) |
-| `test:ui:deployed` | 47 รายการต่อขนาดจอ (desktop และมือถือ): ค้นหาและจองห้อง ข้อความแจ้งเมื่อกรอกผิดกติกา การจองซ้อน รายการจองของลูกค้า การเข้าสู่ระบบของพนักงานและเจ้าของร้าน หน้าพนักงาน หน้ากติกา หน้าไม่ล้นจอ การเข้าถึง (axe-core) และไม่มี error ใน console | [`docs/postdeploy/ui-test-results.md`](postdeploy/ui-test-results.md) และ [`docs/postdeploy/screenshots/`](postdeploy/screenshots) |
+| `test:ui:deployed` | 48 รายการต่อขนาดจอ (desktop และมือถือ): ค้นหาและจองห้อง ข้อความแจ้งเมื่อกรอกผิดกติกา การจองซ้อน รายการจองของลูกค้า การเข้าสู่ระบบของพนักงานและเจ้าของร้าน หน้าพนักงาน หน้ากติกา หน้าไม่ล้นจอ การเข้าถึง (axe-core) และไม่มี error ใน console | [`docs/postdeploy/ui-test-results.md`](postdeploy/ui-test-results.md) และ [`docs/postdeploy/screenshots/`](postdeploy/screenshots) |
 
 ผลในโฟลเดอร์ `docs/postdeploy/` เป็นผลที่รันจากเครื่องนักพัฒนากับเว็บจริง หัวรายงานบอกวันเวลา ที่อยู่ที่ตรวจ และ commit ที่ขึ้นอยู่ตอนตรวจ ส่วนผลของแต่ละรอบ CI ดูได้จากหน้าสรุปของรอบนั้นและ artifact `postdeploy-results`
 
