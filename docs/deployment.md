@@ -48,8 +48,8 @@ flowchart LR
 | --- | --- |
 | เว็บจริง | เปิดได้ที่ <https://devbond.space> ผ่าน Cloudflare รุ่นที่ขึ้นอยู่ดูได้ที่ <https://devbond.space/version.json> |
 | โดเมนและ Cloudflare | nameserver ของโดเมนชี้มาที่ Cloudflare โดเมนเป็น Active และ Worker `devbond-space` รับคำขอของ `devbond.space` กับ `www.devbond.space` ตั้งแต่ 22 ธ.ค. 2569 |
-| CI/CD | ขึ้นระบบด้วย CI มาแล้ว 2 รอบก่อนต่อโดเมน (รอบที่ 2 และ 3) ผ่านทั้งสองงานทั้งสองรอบ ตัวแปร `SITE_URL` ตั้งเป็น `https://devbond.space` แล้ว รอบถัดไปจึงตรวจหลังขึ้นระบบที่โดเมนนี้ |
-| ผลตรวจบนเว็บจริง | ดูหัวข้อ "ตรวจหลังขึ้นระบบ" และผลใน [`docs/postdeploy/`](postdeploy/) |
+| CI/CD | ขึ้นระบบด้วย CI มาแล้ว 4 รอบ (รอบที่ 2 ถึง 5) รอบที่ 2 และ 3 ตรวจที่ `debondspace.web.app` ผ่านทั้งสองงาน ตั้งแต่รอบที่ 4 ตัวแปร `SITE_URL` เป็น `https://devbond.space` ขั้นตรวจหลังขึ้นระบบจึงตรวจผ่าน Cloudflare รอบที่ 4 ขึ้น release สำเร็จและตรวจ HTTP ผ่าน 13/13 แต่ชุดทดสอบหน้าจอไม่ผ่าน 1 จาก 86 ข้อ สาเหตุอยู่ที่ชุดทดสอบเอง: ข้อแรกรอให้หน้าโหลดเสร็จก่อน จึงพลาดสถานะกำลังโหลดเมื่อ script ของ Web Analytics มาช้า แก้แล้วใน commit `89a338e` รอบที่ 5 ผ่านทั้งสองงาน (HTTP 13/13 และหน้าจอ 86/86 ที่โดเมน) |
+| ผลตรวจบนเว็บจริง | รันจากเครื่องนักพัฒนากับ `https://devbond.space` รุ่น `develop.5` เมื่อ 22 ธ.ค. 2569: HTTP ผ่าน 13/13 และหน้าจอผ่าน 86/86 ผลอยู่ใน [`docs/postdeploy/`](postdeploy/) รายละเอียดอยู่ในหัวข้อ "ตรวจหลังขึ้นระบบ" |
 
 ## สิ่งที่ต้องมี
 
@@ -254,7 +254,7 @@ release เก่าของเว็บยังอยู่ให้ย้อ
 - **สิทธิ์น้อยที่สุด** service account ของ CI ขึ้น release ของ Hosting ได้อย่างเดียว และมีเพียง workflow ของ repo `ballalist/hackathonss5` ที่ใช้สิทธิ์นั้นได้ ฝั่ง GitHub workflow อ่าน repo ได้อย่างเดียว งาน `deploy` ขอเพิ่มเฉพาะสิทธิ์ออก token ยืนยันตัว (`id-token: write`)
 - **HTTPS** Cloudflare ออกและต่ออายุใบรับรองของ `devbond.space` และ `www.devbond.space` คำขอ `http://` และคำขอที่ `www` ถูกส่งต่อไป `https://devbond.space` ด้วย 301 และเว็บส่ง header HSTS อายุ 180 วัน ช่วงจาก Cloudflare ไป Firebase Hosting ก็เป็น HTTPS
 - **Cloudflare อยู่หน้าเว็บ** DNS record ของโดเมนเป็นแบบ Proxied ผู้ใช้จึงต่อกับ Cloudflare เท่านั้น Worker รับเฉพาะ GET กับ HEAD (เมธอดอื่นตอบ 405) และส่งต่อ header จากผู้ใช้ไปต้นทางเฉพาะ 7 ตัวที่เว็บแบบไฟล์ล้วนต้องใช้ ไม่ส่ง cookie, authorization หรือ header ที่ใช้ระบุ host
-- **header ความปลอดภัย** Content-Security-Policy จำกัดให้โหลดเฉพาะไฟล์ของเว็บเองกับฟอนต์จาก Google Fonts พร้อม `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` และ `Permissions-Policy` (กำหนดใน [`firebase.json`](../firebase.json) Worker ส่งต่อมาตามเดิม และตรวจซ้ำที่โดเมนจริงทุกครั้งที่ขึ้นระบบ)
+- **header ความปลอดภัย** Content-Security-Policy จำกัดให้โหลดเฉพาะไฟล์ของเว็บเอง ฟอนต์จาก Google Fonts และ script ของ Cloudflare Web Analytics (ข้อถัดไป) พร้อม `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` และ `Permissions-Policy` (กำหนดใน [`firebase.json`](../firebase.json) Worker ส่งต่อมาตามเดิม และตรวจซ้ำที่โดเมนจริงทุกครั้งที่ขึ้นระบบ)
 - **script ที่ Cloudflare เพิ่มในหน้าเว็บ** Cloudflare แทรก script ของ Web Analytics (`https://static.cloudflareinsights.com/beacon.min.js/…`) ลงในหน้า HTML ที่ส่งให้เบราว์เซอร์ เป็นค่าเริ่มต้นของโดเมนที่ผ่าน Cloudflare ไม่ได้มาจากโค้ดใน repo นี้ script มีค่า `integrity` กำกับ และส่งค่าวัดการโหลดหน้ากลับไปที่ `/cdn-cgi/rum` ของโดเมนเอง CSP อนุญาต script จาก host นี้เพียง host เดียวนอกจากไฟล์ของเว็บ เอกสารของ Cloudflare ระบุว่า Web Analytics ไม่เก็บและไม่ใช้ข้อมูลส่วนบุคคลของผู้เข้าชม วิธีปิดอยู่ในตาราง "คำสั่งดูแลระบบ"
 - **ขึ้นเฉพาะไฟล์เว็บ** สิ่งที่อัปโหลดมีเพียงโฟลเดอร์ `dist/` ตรวจแล้วว่า `firebase.json`, `.env` และ `package.json` ตอบ 404 บนเว็บจริง
 - **ค่าใช้จ่ายและโควตา** โปรเจกต์ Firebase อยู่ในแผน Blaze การแจ้งเตือนงบประมาณ (budget alert) ช่วยให้รู้เมื่อมีค่าใช้จ่าย แต่ไม่ได้หยุดการคิดเงินให้ ฝั่ง Cloudflare แผน Free ไม่คิดเงิน เมื่อ Worker รับครบ 100,000 คำขอในวันนั้น Cloudflare จะตอบหน้า Error 1027 จนกว่าจะนับใหม่ตอนเที่ยงคืน UTC (07:00 น. เวลาไทย)
