@@ -163,9 +163,9 @@ Firebase Hosting เสิร์ฟไฟล์ให้ตลอด จึง�
 | ต้องการ | วิธี | ลองแล้วหรือยัง |
 | --- | --- | --- |
 | ขึ้นรุ่นใหม่ | push ขึ้น `develop` | ลองแล้ว |
-| ดูว่ารุ่นไหนขึ้นอยู่ | เปิด <https://debondspace.web.app/version.json> หรือดู Release history ในหน้า Hosting ของ Firebase console (ข้อความของ release บอก branch เลขรอบ และ commit) | ลองแล้ว |
+| ดูว่ารุ่นไหนขึ้นอยู่ | เปิด <https://debondspace.web.app/version.json> หรือดูหัวข้อ Current release ในหน้า Hosting ของ Firebase console ซึ่งแสดง branch เลขรอบ และ commit เช่น `develop.3 commit 91b1ec1` | ลองแล้ว |
 | ขึ้นรุ่นปัจจุบันซ้ำ | แท็บ Actions > CI/CD > Run workflow เลือก `develop` | ยังไม่ได้ลอง |
-| ย้อนรุ่น | Firebase console > Hosting > ตาราง Release history ชี้ที่ release ที่ต้องการ เปิดเมนูท้ายแถว แล้วเลือก Roll back | ยังไม่ได้ลอง |
+| ย้อนรุ่น | Firebase console > Hosting > หัวข้อ Previous releases ชี้ที่ release ที่ต้องการ เปิดเมนู ⋮ ท้ายแถว แล้วเลือก Roll back (ตามคู่มือของ Firebase) | ยังไม่ได้ลอง |
 | ย้อนรุ่นผ่าน CI | แท็บ Actions เปิดรอบของ commit ที่ต้องการ แล้วกด Re-run all jobs | ยังไม่ได้ลอง |
 | ปิดเว็บ | `npx firebase-tools@16.0.1 hosting:disable --project debondspace` (ที่อยู่ของเว็บจะตอบ Site Not Found) | ยังไม่ได้ลอง |
 | เปิดเว็บหลังปิด | ขึ้นรุ่นอีกครั้งด้วยวิธีใดก็ได้ในตารางนี้ | ยังไม่ได้ลอง |
@@ -229,7 +229,7 @@ npm run test:ui:deployed -- --url https://debondspace.web.app
 
 | อาการ | สาเหตุที่เป็นไปได้ | วิธีตรวจ |
 | --- | --- | --- |
-| เปิดเว็บแล้วได้หน้า Site Not Found | ยังไม่มี release หรือเว็บถูกปิดด้วย `hosting:disable` (พบจริงก่อนขึ้น release แรก) | ดู Release history ในหน้า Hosting แล้วขึ้นรุ่นใหม่ |
+| เปิดเว็บแล้วได้หน้า Site Not Found | ยังไม่มี release หรือเว็บถูกปิดด้วย `hosting:disable` (พบจริงก่อนขึ้น release แรก) | ดูรายการ release ในหน้า Hosting ของ Firebase console แล้วขึ้นรุ่นใหม่ |
 | งาน `deploy` ถูกข้าม | ยังไม่ได้ตั้ง `FIREBASE_PROJECT_ID` หรือรอบนั้นไม่ได้มาจาก branch หลักของ repo | ดูตัวแปรของ repo และ branch ของรอบนั้น |
 | ขั้นยืนยันตัวกับ Google Cloud ไม่ผ่าน | ค่า `GCP_WORKLOAD_IDENTITY_PROVIDER` ไม่ตรง ชื่อ repo ไม่ตรงกับเงื่อนไขของ provider (เช่น หลังย้ายหรือเปลี่ยนชื่อ repo) หรือเพิ่งแก้สิทธิ์ ซึ่งอาจใช้เวลาถึง 5 นาทีกว่าจะมีผล | เทียบค่ากับขั้นที่ 2 และ 3 แล้วกด Re-run jobs |
 | ขั้น `firebase deploy` แจ้งว่าไม่มีสิทธิ์ | service account ขาดบทบาท หรือ API ยังไม่เปิด | ดูบทบาทของ `github-deploy` ที่หน้า IAM และสถานะ API ตามขั้นที่ 2 |
