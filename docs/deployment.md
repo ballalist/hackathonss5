@@ -1,12 +1,14 @@
 # คู่มือขึ้นระบบ (deploy) เว็บจองห้องประชุม SPACEBAR
 
-เว็บนี้เป็นไฟล์ static (Vite build) ไม่มี backend จึงขึ้นระบบบน **Firebase Hosting** โดยให้ GitHub Actions ตรวจโค้ด build ขึ้น release แล้วตรวจเว็บจริงทุกครั้งที่ push เอกสารนี้ครอบคลุมการตั้งค่าครั้งแรก ตัวแปร environment การ build คำสั่งดูแลระบบ ความปลอดภัยพื้นฐาน CI/CD และการตรวจหลังขึ้นระบบ
+เว็บนี้เป็นไฟล์ static (Vite build) ไม่มี backend ไฟล์เว็บอยู่บน **Firebase Hosting** และเปิดให้ใช้ที่โดเมน **devbond.space** โดยมี **Cloudflare** อยู่ด้านหน้า GitHub Actions ตรวจโค้ด build ขึ้น release แล้วตรวจเว็บจริงทุกครั้งที่ push เอกสารนี้ครอบคลุมการตั้งค่าครั้งแรก ตัวแปร environment การ build คำสั่งดูแลระบบ ความปลอดภัยพื้นฐาน CI/CD และการตรวจหลังขึ้นระบบ
 
 | รายการ | ค่า |
 | --- | --- |
-| เว็บที่ขึ้นระบบแล้ว | <https://debondspace.web.app> |
-| รุ่นที่ขึ้นอยู่ตอนนี้ | <https://debondspace.web.app/version.json> |
+| เว็บที่ขึ้นระบบแล้ว | <https://devbond.space> |
+| รุ่นที่ขึ้นอยู่ตอนนี้ | <https://devbond.space/version.json> |
+| ต้นทางบน Firebase Hosting | <https://debondspace.web.app> (ที่อยู่ที่ Firebase ให้มา Cloudflare ไปขอไฟล์จากที่นี่) |
 | โปรเจกต์ Firebase | `debondspace` |
+| Cloudflare | โดเมน `devbond.space` แผน Free และ Worker ชื่อ `devbond-space` |
 | repo ที่รัน CI/CD | `ballalist/hackathonss5` บน GitHub (branch หลักคือ `develop`) |
 
 ## ภาพรวม
@@ -16,21 +18,25 @@ flowchart LR
     PUSH["push ขึ้น develop"] --> V
     subgraph GHA["GitHub Actions"]
         V["verify<br/>ตรวจ type · unit test · build<br/>ทดสอบกับตัวจำลอง Hosting"]
-        D["deploy<br/>firebase deploy --only hosting<br/>ตรวจเว็บจริง"]
+        D["deploy<br/>firebase deploy --only hosting<br/>ตรวจเว็บจริงที่ devbond.space"]
         V -- "dist/ ชุดเดียวกัน" --> D
     end
     D -- "แลก token อายุสั้น (OIDC)" --> IAM["Google Cloud IAM<br/>Workload Identity Federation"]
     D -- "release ใหม่" --> FH["Firebase Hosting<br/>debondspace.web.app"]
-    U["ผู้ใช้"] -- "HTTPS 443" --> FH
+    U["ผู้ใช้"] -- "HTTPS 443" --> CF["Cloudflare<br/>DNS · ใบรับรอง · Worker devbond-space"]
+    CF -- "ขอ path เดียวกัน (HTTPS)" --> FH
 ```
 
 - build ครั้งเดียวในงาน `verify` แล้วส่งโฟลเดอร์ `dist/` ชุดนั้นให้งาน `deploy` ไฟล์ที่ขึ้นเว็บจริงจึงเป็นชุดเดียวกับที่ผ่านการทดสอบ
 - ก่อนขึ้นเว็บจริง CI เปิดตัวจำลอง Firebase Hosting ด้วย `firebase.json` ของ repo แล้วทดสอบกับตัวจำลองนั้น header และกฎ cache จึงถูกตรวจก่อนถึงผู้ใช้
 - GitHub Actions ยืนยันตัวกับ Google Cloud ด้วย token อายุสั้น (Workload Identity Federation) ไม่มี key ของ service account เก็บไว้ที่ใดเลย
+- คำขอของผู้ใช้เข้ามาที่ Cloudflare ก่อน Worker `devbond-space` ไปขอ path เดียวกันจาก Firebase Hosting แล้วส่งคำตอบกลับ ไฟล์เว็บและ header ความปลอดภัยจึงยังมาจาก Firebase Hosting ตาม `firebase.json`
+- Worker ไม่ได้ขึ้นโดย CI ขึ้นด้วยคำสั่งจากเครื่องตามขั้นที่ 5 เพราะแก้ไม่บ่อย และการให้ CI ขึ้นต้องเก็บ API token ของ Cloudflare ไว้เป็นความลับ ส่วน unit test ของ Worker รันใน CI ทุกรอบ
 
 | ส่วน | หน้าที่ | ไฟล์ใน repo |
 | --- | --- | --- |
 | ค่าตั้งของ Hosting | โฟลเดอร์ที่เสิร์ฟ header ความปลอดภัย และกฎ cache | [`firebase.json`](../firebase.json) |
+| Worker หน้าเว็บ | รับคำขอของโดเมน พา `http://` และ `www` ไปที่ `https://devbond.space` รับเฉพาะ GET กับ HEAD แล้วส่งต่อไป Firebase Hosting | [`cloudflare/worker.js`](../cloudflare/worker.js), [`cloudflare/wrangler.toml`](../cloudflare/wrangler.toml), [`cloudflare/worker.test.js`](../cloudflare/worker.test.js) |
 | CI/CD | ตรวจโค้ด ขึ้น release ตรวจเว็บจริง | [`.github/workflows/ci-cd.yml`](../.github/workflows/ci-cd.yml) |
 | ข้อมูลรุ่น | เขียน `version.json` ตอน build | [`vite.config.ts`](../vite.config.ts) |
 | ตรวจหลังขึ้นระบบ | ตรวจด้วยคำขอ HTTP และเดินตามการใช้งานจริงบนเบราว์เซอร์ | [`scripts/postdeploy-check.mjs`](../scripts/postdeploy-check.mjs), [`scripts/ui-smoke.mjs`](../scripts/ui-smoke.mjs) |
@@ -39,16 +45,17 @@ flowchart LR
 
 | ส่วน | สถานะ |
 | --- | --- |
-| เว็บจริง | เปิดได้ที่ <https://debondspace.web.app> รุ่นที่ขึ้นอยู่คือ `develop.3` (commit `91b1ec1`) |
-| CI/CD | ขึ้นระบบด้วย CI มาแล้ว 2 รอบ (รอบที่ 2 และ 3) ผ่านทั้งสองงานทั้งสองรอบ รอบล่าสุดใช้เวลา 5 นาที 10 วินาที (`verify` 2 นาที 25 วินาที, `deploy` 2 นาที 38 วินาที) |
-| ผลตรวจบนเว็บจริง | ตรวจ HTTP ผ่าน 13/13 และทดสอบหน้าจอผ่าน 86/86 ทั้งใน CI และเมื่อรันซ้ำจากเครื่องนักพัฒนากับ commit เดียวกัน ผลอยู่ที่ [`docs/postdeploy/`](postdeploy/) |
-| โดเมน `devbond.space` | ย้าย nameserver มาที่ Cloudflare แล้ว แต่ยังไม่ได้ชี้โดเมนเข้าเว็บ ดูหัวข้อสุดท้าย |
+| เว็บจริง | เปิดได้ที่ <https://devbond.space> ผ่าน Cloudflare รุ่นที่ขึ้นอยู่ดูได้ที่ <https://devbond.space/version.json> |
+| โดเมนและ Cloudflare | nameserver ของโดเมนชี้มาที่ Cloudflare โดเมนเป็น Active และ Worker `devbond-space` รับคำขอของ `devbond.space` กับ `www.devbond.space` ตั้งแต่ 22 ธ.ค. 2569 |
+| CI/CD | ขึ้นระบบด้วย CI มาแล้ว 2 รอบก่อนต่อโดเมน (รอบที่ 2 และ 3) ผ่านทั้งสองงานทั้งสองรอบ ตัวแปร `SITE_URL` ตั้งเป็น `https://devbond.space` แล้ว รอบถัดไปจึงตรวจหลังขึ้นระบบที่โดเมนนี้ |
+| ผลตรวจบนเว็บจริง | ดูหัวข้อ "ตรวจหลังขึ้นระบบ" และผลใน [`docs/postdeploy/`](postdeploy/) |
 
 ## สิ่งที่ต้องมี
 
 - บัญชี Google และโปรเจกต์ Firebase เว็บนี้ใช้เฉพาะ Hosting ซึ่งอยู่ในโควตาที่ไม่มีค่าใช้จ่าย (พื้นที่เก็บ 10 GB และรับส่งข้อมูล 10 GB ต่อเดือน ตามหน้าราคาของ Firebase เมื่อ 22 ธ.ค. 2569) แผน Spark จึงพอ โปรเจกต์นี้อยู่ในแผน Blaze ซึ่งคิดเงินเมื่อใช้เกินโควตา
 - repo นี้บน GitHub เพื่อใช้ GitHub Actions
-- Node.js 18 ขึ้นไปสำหรับ build และทดสอบในเครื่อง ส่วน Firebase CLI รุ่นที่ CI ใช้ (16.0.1) ต้องใช้ Node.js 22 ขึ้นไป
+- โดเมนของตัวเอง (โปรเจกต์นี้จด `devbond.space` ไว้ที่ GoDaddy) และบัญชี Cloudflare แผน Free ซึ่งให้ Worker รับได้ 100,000 คำขอต่อวัน (ตามหน้า limits ของ Cloudflare Workers เมื่อ 22 ธ.ค. 2569)
+- Node.js 18 ขึ้นไปสำหรับ build ทดสอบ และรัน wrangler รุ่น 3 ในเครื่อง ส่วน Firebase CLI รุ่นที่ CI ใช้ (16.0.1) ต้องใช้ Node.js 22 ขึ้นไป
 
 ## ตั้งค่าครั้งแรก
 
@@ -120,11 +127,47 @@ gcloud iam service-accounts add-iam-policy-binding "$SA" \
 | `FIREBASE_PROJECT_ID` | `debondspace` |
 | `GCP_WORKLOAD_IDENTITY_PROVIDER` | `projects/663315098309/locations/global/workloadIdentityPools/github/providers/hackathonss5` |
 | `GCP_SERVICE_ACCOUNT` | `github-deploy@debondspace.iam.gserviceaccount.com` |
-| `SITE_URL` (ไม่บังคับ) | ยังไม่ได้ตั้ง ใช้เมื่อเว็บมีโดเมนของตัวเอง |
+| `SITE_URL` (ไม่บังคับ) | `https://devbond.space` ตั้งหลังขั้นที่ 5 เสร็จ ก่อนหน้านั้นไม่ต้องตั้ง |
 
 ### ขั้นที่ 4 ขึ้นเว็บ
 
 push ขึ้น branch `develop` แล้วดูผลที่แท็บ Actions ของ repo เมื่องาน `deploy` ผ่าน เว็บจริงเป็นรุ่นของ commit นั้น
+
+### ขั้นที่ 5 โดเมนและ Cloudflare
+
+ทำหลังจากเว็บเปิดได้ที่ `https://debondspace.web.app` แล้ว
+
+1. เพิ่มโดเมนในบัญชี Cloudflare (แผน Free) แล้วเปลี่ยน nameserver ที่ผู้รับจดโดเมนเป็นคู่ที่ Cloudflare ให้มา ของโปรเจกต์นี้คือ `decker.ns.cloudflare.com` และ `lovisa.ns.cloudflare.com` จากนั้นรอจนหน้า Overview ของโดเมนใน Cloudflare แสดงว่าโดเมนใช้งานได้ (Active)
+2. เข้าสู่ระบบ wrangler (CLI ของ Cloudflare) โดยขอสิทธิ์เท่าที่งานนี้ใช้ คำสั่งจะเปิดหน้ายินยอมของ Cloudflare ในเบราว์เซอร์ (ใส่ `--browser=false` ถ้าต้องการให้พิมพ์ลิงก์ออกมาแทน) หน้านั้นแสดงรายการสิทธิ์ให้ตรวจก่อนกด Authorize
+
+   ```bash
+   npx wrangler@3.114.17 login --scopes account:read user:read workers:write workers_scripts:write workers_routes:write zone:read
+   ```
+
+3. ขึ้น Worker จากโฟลเดอร์ของ repo
+
+   ```bash
+   npx wrangler@3.114.17 deploy -c cloudflare/wrangler.toml
+   ```
+
+4. ออกจากระบบ wrangler เพื่อยกเลิก token ของเครื่องนี้
+
+   ```bash
+   npx wrangler@3.114.17 logout
+   ```
+
+5. ตั้งตัวแปร `SITE_URL` ของ repo เป็น `https://devbond.space` ตามขั้นที่ 3 เพื่อให้ CI ตรวจหลังขึ้นระบบที่โดเมนนี้
+
+สิ่งที่คำสั่งในข้อ 3 สร้างในบัญชี Cloudflare ของโปรเจกต์นี้ (ดูจากหน้า dashboard หลังขึ้น)
+
+| สิ่งที่สร้าง | ค่า |
+| --- | --- |
+| Worker | `devbond-space` ที่อยู่ `*.workers.dev` และ preview URL ปิดไว้ทั้งคู่ ไม่มีตัวแปรหรือ binding |
+| Custom Domain ของ Worker | `devbond.space` และ `www.devbond.space` |
+| DNS record | 2 รายการ ชนิด Worker ชี้ไป `devbond-space` สถานะ Proxied (Cloudflare สร้างให้ตอนผูก Custom Domain) |
+| ใบรับรองของสองชื่อนี้ | Cloudflare ออกและต่ออายุให้ |
+
+เหตุที่ใช้ Worker แทนการเพิ่มโดเมนใน Firebase Hosting โดยตรง: วิธีของ Firebase ต้องให้ DNS ชี้ตรงไป Firebase เพื่อออกและต่ออายุใบรับรอง Cloudflare จึงทำได้แค่หน้าที่ DNS ส่วนวิธีนี้คำขอทุกรายการผ่าน Cloudflare จริง และ Firebase Hosting ไม่ต้องรู้จักโดเมน
 
 ## ตัวแปร environment
 
@@ -138,6 +181,8 @@ push ขึ้น branch `develop` แล้วดูผลที่แท็บ
 | `TARGET_URL`, `EXPECT_COMMIT`, `BROWSER_PATH` | shell ของผู้รันชุดทดสอบ | เป้าหมายและตัวเลือกของชุดทดสอบ (ใส่เป็นตัวเลือกของคำสั่งแทนได้) | ไม่ |
 
 ไฟล์ตัวอย่างอยู่ที่ [`.env.example`](../.env.example) ไฟล์ `.env` จริงถูก git เมินด้วย `.gitignore` ตัวเว็บไม่มีตัวแปรตอนรัน เพราะเป็นไฟล์ static ที่ไม่เรียก backend และไม่มีค่าลับ
+
+Worker ไม่มีตัวแปรเช่นกัน ที่อยู่ของต้นทางและชื่อโดเมนหลักเป็นค่าคงที่สองบรรทัดบนสุดของ [`cloudflare/worker.js`](../cloudflare/worker.js) ส่วนชื่อที่ผูกกับ Worker อยู่ใน [`cloudflare/wrangler.toml`](../cloudflare/wrangler.toml)
 
 ## Build และลองในเครื่อง
 
@@ -156,22 +201,36 @@ npx firebase-tools@16.0.1 emulators:start --only hosting --project demo-ss4-bond
 
 ข้อควรรู้: บน Windows ตัวจำลองไม่ใส่ header ตาม `firebase.json` (พบกับ `firebase-tools` 13.35.1 สาเหตุคือการแปลง `/` ในเส้นทางเป็น `\` ก่อนเทียบกับกฎ) ผลบน Linux ของ CI และบนเว็บจริงถูกต้อง
 
+ลอง Worker ในเครื่องบนตัวรันเดียวกับของ Cloudflare โดยไม่ต้องเข้าสู่ระบบ Worker ในเครื่องจะไปขอไฟล์จากเว็บจริงบน Firebase Hosting
+
+```bash
+npm test                                                                        # รวม unit test ของ Worker 11 ข้อ
+npx wrangler@3.114.17 dev -c cloudflare/wrangler.toml --upstream-protocol https
+# เปิด http://127.0.0.1:8787
+```
+
+ต้องใส่ `--upstream-protocol https` ถ้าไม่ใส่ Worker จะเห็นคำขอเป็น `http://` แล้วตอบ 301 ตามหน้าที่ของมัน
+
 ## คำสั่งดูแลระบบ
 
-Firebase Hosting เสิร์ฟไฟล์ให้ตลอด จึงไม่มี process ของเราเองให้ start หรือ restart สิ่งที่เทียบได้คือการขึ้นรุ่น ย้อนรุ่น ปิด และเปิดเว็บ
+Firebase Hosting และ Cloudflare เสิร์ฟให้ตลอด จึงไม่มี process ของเราเองให้ start หรือ restart สิ่งที่เทียบได้คือการขึ้นรุ่น ย้อนรุ่น ปิด และเปิดเว็บ
 
 | ต้องการ | วิธี | ลองแล้วหรือยัง |
 | --- | --- | --- |
-| ขึ้นรุ่นใหม่ | push ขึ้น `develop` | ลองแล้ว |
-| ดูว่ารุ่นไหนขึ้นอยู่ | เปิด <https://debondspace.web.app/version.json> หรือดูหัวข้อ Current release ในหน้า Hosting ของ Firebase console ซึ่งแสดง branch เลขรอบ และ commit เช่น `develop.3 commit 91b1ec1` | ลองแล้ว |
+| ขึ้นรุ่นใหม่ของเว็บ | push ขึ้น `develop` | ลองแล้ว |
+| ดูว่ารุ่นไหนขึ้นอยู่ | เปิด <https://devbond.space/version.json> หรือดูหัวข้อ Current release ในหน้า Hosting ของ Firebase console ซึ่งแสดง branch เลขรอบ และ commit เช่น `develop.3 commit 91b1ec1` | ลองแล้ว |
 | ขึ้นรุ่นปัจจุบันซ้ำ | แท็บ Actions > CI/CD > Run workflow เลือก `develop` | ยังไม่ได้ลอง |
-| ย้อนรุ่น | Firebase console > Hosting > หัวข้อ Previous releases ชี้ที่ release ที่ต้องการ เปิดเมนู ⋮ ท้ายแถว แล้วเลือก Roll back (ตามคู่มือของ Firebase) | ยังไม่ได้ลอง |
-| ย้อนรุ่นผ่าน CI | แท็บ Actions เปิดรอบของ commit ที่ต้องการ แล้วกด Re-run all jobs | ยังไม่ได้ลอง |
-| ปิดเว็บ | `npx firebase-tools@16.0.1 hosting:disable --project debondspace` (ที่อยู่ของเว็บจะตอบ Site Not Found) | ยังไม่ได้ลอง |
+| ย้อนรุ่นของเว็บ | Firebase console > Hosting > หัวข้อ Previous releases ชี้ที่ release ที่ต้องการ เปิดเมนู ⋮ ท้ายแถว แล้วเลือก Roll back (ตามคู่มือของ Firebase) | ยังไม่ได้ลอง |
+| ย้อนรุ่นของเว็บผ่าน CI | แท็บ Actions เปิดรอบของ commit ที่ต้องการ แล้วกด Re-run all jobs | ยังไม่ได้ลอง |
+| ปิดเว็บ | `npx firebase-tools@16.0.1 hosting:disable --project debondspace` (ต้นทางจะตอบ Site Not Found และ `devbond.space` จะส่งคำตอบนั้นต่อ) | ยังไม่ได้ลอง |
 | เปิดเว็บหลังปิด | ขึ้นรุ่นอีกครั้งด้วยวิธีใดก็ได้ในตารางนี้ | ยังไม่ได้ลอง |
 | ขึ้นรุ่นจากเครื่องตัวเองเมื่อ CI ใช้ไม่ได้ | `npx firebase-tools@16.0.1 login` แล้ว `npm run build` และ `npx firebase-tools@16.0.1 deploy --only hosting --project debondspace` | ยังไม่ได้ลอง |
+| ขึ้น Worker รุ่นใหม่หลังแก้ `cloudflare/worker.js` | สามคำสั่งในขั้นที่ 5 ข้อ 2 ถึง 4 (login, deploy, logout) | ลองแล้ว ตอนขึ้นครั้งแรก |
+| ดูว่า Worker รุ่นไหนขึ้นอยู่ | Cloudflare dashboard > Workers & Pages > `devbond-space` > Deployments | ลองแล้ว |
+| ย้อนรุ่นของ Worker | หน้า Deployments เดียวกัน เปิดเมนู ⋯ ท้ายแถวของรุ่นที่ต้องการ แล้วเลือก Rollback หรือใช้ `npx wrangler@3.114.17 rollback -c cloudflare/wrangler.toml` (ตามคู่มือของ Cloudflare) | ยังไม่ได้ลอง |
+| เอาโดเมนออกจากเว็บ | Cloudflare dashboard > Workers & Pages > `devbond-space` > Domains เปิดเมนู ⋯ ท้ายแถวของชื่อที่ต้องการ แล้วเลือก Remove ที่อยู่ `debondspace.web.app` ยังเปิดได้ตามเดิม | ยังไม่ได้ลอง |
 
-release เก่ายังอยู่ให้ย้อนกลับได้ จำนวน release ที่เก็บไว้ตั้งได้ที่ Release storage settings ในหน้า Hosting
+release เก่าของเว็บยังอยู่ให้ย้อนกลับได้ จำนวน release ที่เก็บไว้ตั้งได้ที่ Release storage settings ในหน้า Hosting
 
 ## Port และ firewall
 
@@ -179,21 +238,28 @@ release เก่ายังอยู่ให้ย้อนกลับได
 
 | เส้นทาง | Port | ใช้ทำอะไร | สถานะ |
 | --- | --- | --- | --- |
-| ผู้ใช้ → Firebase Hosting | 443 (HTTPS) | เปิดเว็บ | เปิด Firebase ดูแลใบรับรองให้ |
-| ผู้ใช้ → Firebase Hosting | 80 (HTTP) | ตอบ 301 ส่งต่อไป HTTPS อย่างเดียว | เปิด ตรวจแล้วว่าตอบ 301 |
+| ผู้ใช้ → Cloudflare (`devbond.space`) | 443 (HTTPS) | เปิดเว็บ | เปิด Cloudflare ดูแลใบรับรองให้ |
+| ผู้ใช้ → Cloudflare (`devbond.space`) | 80 (HTTP) | Worker ตอบ 301 ส่งต่อไป HTTPS อย่างเดียว | เปิด ตรวจแล้วว่าตอบ 301 |
+| Cloudflare → Firebase Hosting | 443 ขาออก | Worker ขอไฟล์จากต้นทาง | ใช้ทุกคำขอที่ไม่ได้ตอบจาก cache ของ Cloudflare |
+| ผู้ใช้ → Firebase Hosting (`debondspace.web.app`) | 443 และ 80 | ที่อยู่ที่ Firebase ให้มา ยังเปิดได้โดยตรง (ดูข้อจำกัดในหัวข้อถัดไป) | เปิด Firebase ดูแลใบรับรองให้ |
 | SSH ฐานข้อมูล หรือหน้าจัดการ | ไม่มี | ไม่มีบริการเหล่านี้ในระบบ | ไม่มี |
 | GitHub Actions → Google | 443 ขาออก | แลก token และอัปโหลด release | ใช้เฉพาะตอน CI ทำงาน |
 
 ## ความปลอดภัยพื้นฐาน
 
 - **ไม่มีความลับใน repo และใน GitHub** CI ไม่ใช้ key หรือ token ที่เก็บไว้ล่วงหน้า แต่ละรอบ GitHub ออก token อายุสั้นให้ workflow นำไปแลกสิทธิ์กับ Google Cloud ตัวแปรของ repo เป็นชื่อเรียกที่เปิดเผยได้
+- **ไม่มี API token ของ Cloudflare เก็บไว้** Worker ขึ้นด้วยการเข้าสู่ระบบ wrangler แบบ OAuth ที่ขอสิทธิ์เฉพาะจัดการ Workers กับอ่านข้อมูลบัญชีและโดเมน แล้วออกจากระบบเมื่อขึ้นเสร็จ ซึ่งยกเลิก token นั้น
 - **สิทธิ์น้อยที่สุด** service account ของ CI ขึ้น release ของ Hosting ได้อย่างเดียว และมีเพียง workflow ของ repo `ballalist/hackathonss5` ที่ใช้สิทธิ์นั้นได้ ฝั่ง GitHub workflow อ่าน repo ได้อย่างเดียว งาน `deploy` ขอเพิ่มเฉพาะสิทธิ์ออก token ยืนยันตัว (`id-token: write`)
-- **HTTPS** Firebase ออกและต่ออายุใบรับรองให้ คำขอ `http://` ถูกส่งต่อไป `https://` ด้วย 301 และเว็บส่ง header HSTS
-- **header ความปลอดภัย** Content-Security-Policy จำกัดให้โหลดเฉพาะไฟล์ของเว็บเองกับฟอนต์จาก Google Fonts พร้อม `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` และ `Permissions-Policy` (กำหนดใน [`firebase.json`](../firebase.json) และตรวจซ้ำทุกครั้งที่ขึ้นระบบ)
+- **HTTPS** Cloudflare ออกและต่ออายุใบรับรองของ `devbond.space` และ `www.devbond.space` คำขอ `http://` และคำขอที่ `www` ถูกส่งต่อไป `https://devbond.space` ด้วย 301 และเว็บส่ง header HSTS อายุ 180 วัน ช่วงจาก Cloudflare ไป Firebase Hosting ก็เป็น HTTPS
+- **Cloudflare อยู่หน้าเว็บ** DNS record ของโดเมนเป็นแบบ Proxied ผู้ใช้จึงต่อกับ Cloudflare เท่านั้น Worker รับเฉพาะ GET กับ HEAD (เมธอดอื่นตอบ 405) และส่งต่อ header จากผู้ใช้ไปต้นทางเฉพาะ 7 ตัวที่เว็บแบบไฟล์ล้วนต้องใช้ ไม่ส่ง cookie, authorization หรือ header ที่ใช้ระบุ host
+- **header ความปลอดภัย** Content-Security-Policy จำกัดให้โหลดเฉพาะไฟล์ของเว็บเองกับฟอนต์จาก Google Fonts พร้อม `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` และ `Permissions-Policy` (กำหนดใน [`firebase.json`](../firebase.json) Worker ส่งต่อมาตามเดิม และตรวจซ้ำที่โดเมนจริงทุกครั้งที่ขึ้นระบบ)
 - **ขึ้นเฉพาะไฟล์เว็บ** สิ่งที่อัปโหลดมีเพียงโฟลเดอร์ `dist/` ตรวจแล้วว่า `firebase.json`, `.env` และ `package.json` ตอบ 404 บนเว็บจริง
-- **ค่าใช้จ่าย** โปรเจกต์อยู่ในแผน Blaze การแจ้งเตือนงบประมาณ (budget alert) ช่วยให้รู้เมื่อมีค่าใช้จ่าย แต่ไม่ได้หยุดการคิดเงินให้
+- **ค่าใช้จ่ายและโควตา** โปรเจกต์ Firebase อยู่ในแผน Blaze การแจ้งเตือนงบประมาณ (budget alert) ช่วยให้รู้เมื่อมีค่าใช้จ่าย แต่ไม่ได้หยุดการคิดเงินให้ ฝั่ง Cloudflare แผน Free ไม่คิดเงิน เมื่อ Worker รับครบ 100,000 คำขอในวันนั้น Cloudflare จะตอบหน้า Error 1027 จนกว่าจะนับใหม่ตอนเที่ยงคืน UTC (07:00 น. เวลาไทย)
 
-ข้อจำกัดที่ยังอยู่ตามขอบเขตของต้นแบบ Season 4: เว็บไม่มีการเข้าสู่ระบบ หน้าพนักงานจึงเปิดได้ทุกคน และข้อมูลการจองเก็บในเบราว์เซอร์ของแต่ละคน ไม่มีข้อมูลจริงของลูกค้าอยู่บนระบบ
+ข้อจำกัดที่ยังอยู่
+
+- ที่อยู่ `https://debondspace.web.app` ยังเปิดได้โดยตรงโดยไม่ผ่าน Cloudflare เพราะ Firebase Hosting เปิดที่อยู่นี้ให้ทุกเว็บ เนื้อหาเป็นไฟล์ชุดเดียวกันและไม่มีข้อมูลลับ การกั้นของ Cloudflare จึงมีผลกับผู้ที่เข้าทาง `devbond.space`
+- ตามขอบเขตของต้นแบบ Season 4 เว็บไม่มีการเข้าสู่ระบบ หน้าพนักงานจึงเปิดได้ทุกคน และข้อมูลการจองเก็บในเบราว์เซอร์ของแต่ละคนแยกตามที่อยู่ที่เปิด ไม่มีข้อมูลจริงของลูกค้าอยู่บนระบบ
 
 ## CI/CD
 
@@ -201,8 +267,8 @@ workflow [`ci-cd.yml`](../.github/workflows/ci-cd.yml) ทำงานเมื�
 
 | งาน | ทำเมื่อ | ทำอะไร |
 | --- | --- | --- |
-| `verify` ตรวจโค้ด ทดสอบ และ build | ทุกครั้ง | `npm ci` ตรวจ type รัน unit test แล้ว build พร้อมข้อมูลรุ่นของ commit จากนั้นเปิดตัวจำลอง Firebase Hosting ตรวจด้วยคำขอ HTTP และทดสอบหน้าจอบน Chrome ที่ขนาด desktop และมือถือ เก็บรายงานเป็น artifact `ui-test-results` และเก็บ `dist/` เป็น artifact `site` |
-| `deploy` ขึ้น Firebase Hosting และตรวจเว็บจริง | เฉพาะ branch หลักของ repo ไม่ใช่ pull request ตั้ง `FIREBASE_PROJECT_ID` แล้ว และงานแรกผ่าน | รับ artifact `site` (ไม่ build ซ้ำ) ยืนยันตัวกับ Google Cloud ขึ้น release ด้วย `firebase deploy --only hosting` รอจน `version.json` ของเว็บจริงรายงาน commit นี้ แล้วตรวจ HTTP และทดสอบหน้าจอบนเว็บจริง แสดงผลในหน้าสรุปของรอบ และเก็บผลเป็น artifact `postdeploy-results` 30 วัน |
+| `verify` ตรวจโค้ด ทดสอบ และ build | ทุกครั้ง | `npm ci` ตรวจ type รัน unit test ของกติกาการจองและของ Worker แล้ว build พร้อมข้อมูลรุ่นของ commit จากนั้นเปิดตัวจำลอง Firebase Hosting ตรวจด้วยคำขอ HTTP และทดสอบหน้าจอบน Chrome ที่ขนาด desktop และมือถือ เก็บรายงานเป็น artifact `ui-test-results` และเก็บ `dist/` เป็น artifact `site` |
+| `deploy` ขึ้น Firebase Hosting และตรวจเว็บจริง | เฉพาะ branch หลักของ repo ไม่ใช่ pull request ตั้ง `FIREBASE_PROJECT_ID` แล้ว และงานแรกผ่าน | รับ artifact `site` (ไม่ build ซ้ำ) ยืนยันตัวกับ Google Cloud ขึ้น release ด้วย `firebase deploy --only hosting` รอจน `version.json` ที่ `SITE_URL` รายงาน commit นี้ แล้วตรวจ HTTP และทดสอบหน้าจอที่ที่อยู่นั้น ซึ่งตอนนี้คือ `https://devbond.space` จึงเป็นการตรวจผ่าน Cloudflare แสดงผลในหน้าสรุปของรอบ และเก็บผลเป็น artifact `postdeploy-results` 30 วัน |
 
 ถ้าขั้นใดในงาน `verify` ไม่ผ่าน งาน `deploy` จะไม่ทำงาน เว็บจริงจึงคงรุ่นเดิมไว้
 
@@ -212,8 +278,8 @@ CI รันสองคำสั่งนี้กับเว็บจริ�
 
 ```bash
 npm ci
-npm run check:deploy -- --url https://debondspace.web.app --report docs/postdeploy/http-check-results.md
-npm run test:ui:deployed -- --url https://debondspace.web.app
+npm run check:deploy -- --url https://devbond.space --report docs/postdeploy/http-check-results.md
+npm run test:ui:deployed -- --url https://devbond.space
 ```
 
 | คำสั่ง | ตรวจอะไร | ผลอยู่ที่ |
@@ -225,24 +291,29 @@ npm run test:ui:deployed -- --url https://debondspace.web.app
 
 ชุดทดสอบหน้าจอเป็นชุดเดียวกับที่ใช้ตรวจต้นแบบ Season 4 ([ผลกับไฟล์ที่ build ในเครื่อง](ui-test-results.md)) ข้อมูลของเว็บเก็บในเบราว์เซอร์ที่ใช้ทดสอบเท่านั้น การทดสอบเว็บจริงจึงไม่ทิ้งรายการจองไว้ให้ผู้ใช้อื่นเห็น
 
+สิ่งที่ตรวจเพิ่มด้วยมือเมื่อ 22 ธ.ค. 2569 หลังต่อโดเมน
+
+| ตรวจอะไร | ผล |
+| --- | --- |
+| `https://www.devbond.space/version.json?x=1` และ `http://www.devbond.space/` | ตอบ 301 ไป `https://devbond.space` โดยคง path และ query |
+| `POST https://devbond.space/` | ตอบ 405 |
+| เนื้อหาหน้าแรกที่ `devbond.space` เทียบกับ `debondspace.web.app` | เหมือนกันทุกไบต์ (ค่า SHA-256 ตรงกัน) Cloudflare ไม่ได้แทรก script เพิ่ม |
+| ไฟล์ใน `/assets/` ขอสองครั้งติดกัน | ครั้งแรก `CF-Cache-Status: MISS` ครั้งที่สอง `HIT` Cloudflare จึงเก็บไฟล์ประกอบไว้ตอบเอง ส่วนหน้าแรกและ `version.json` ไม่ถูกเก็บ |
+| Worker บนตัวรันของ Cloudflare ในเครื่อง (`wrangler dev`) | ส่งต่อหน้าแรก ไฟล์ประกอบ คำขอแบบ Range และ 404 ได้ถูกต้อง และต้นทางได้รับเฉพาะ header ที่กำหนด |
+
 ## แก้ปัญหาเบื้องต้น
 
 | อาการ | สาเหตุที่เป็นไปได้ | วิธีตรวจ |
 | --- | --- | --- |
-| เปิดเว็บแล้วได้หน้า Site Not Found | ยังไม่มี release หรือเว็บถูกปิดด้วย `hosting:disable` (พบจริงก่อนขึ้น release แรก) | ดูรายการ release ในหน้า Hosting ของ Firebase console แล้วขึ้นรุ่นใหม่ |
+| เปิดเว็บแล้วได้หน้า Site Not Found | ต้นทางบน Firebase Hosting ยังไม่มี release หรือถูกปิดด้วย `hosting:disable` (พบจริงก่อนขึ้น release แรก) | ดูรายการ release ในหน้า Hosting ของ Firebase console แล้วขึ้นรุ่นใหม่ |
+| `devbond.space` ตอบข้อความ `Bad Gateway` (502) | Worker ติดต่อ Firebase Hosting ไม่ได้ | เปิด <https://debondspace.web.app> โดยตรง ถ้าเปิดไม่ได้เช่นกัน ปัญหาอยู่ที่ต้นทาง |
+| `devbond.space` ขึ้นหน้า Error 1027 ของ Cloudflare | Worker รับครบโควตา 100,000 คำขอต่อวันของแผน Free | ดูจำนวนคำขอที่หน้า Workers & Pages ของ Cloudflare โควตานับใหม่ตอน 07:00 น. เวลาไทย ระหว่างนั้นเว็บยังเปิดได้ที่ `debondspace.web.app` |
+| `wrangler deploy` แจ้งว่ายังไม่ได้เข้าสู่ระบบหรือไม่มีสิทธิ์ | ออกจากระบบไปแล้ว หรือเข้าสู่ระบบด้วยสิทธิ์ไม่ครบ | เข้าสู่ระบบใหม่ด้วยคำสั่งในขั้นที่ 5 ข้อ 2 แล้วดูสิทธิ์ด้วย `npx wrangler@3.114.17 whoami` |
 | งาน `deploy` ถูกข้าม | ยังไม่ได้ตั้ง `FIREBASE_PROJECT_ID` หรือรอบนั้นไม่ได้มาจาก branch หลักของ repo | ดูตัวแปรของ repo และ branch ของรอบนั้น |
 | ขั้นยืนยันตัวกับ Google Cloud ไม่ผ่าน | ค่า `GCP_WORKLOAD_IDENTITY_PROVIDER` ไม่ตรง ชื่อ repo ไม่ตรงกับเงื่อนไขของ provider (เช่น หลังย้ายหรือเปลี่ยนชื่อ repo) หรือเพิ่งแก้สิทธิ์ ซึ่งอาจใช้เวลาถึง 5 นาทีกว่าจะมีผล | เทียบค่ากับขั้นที่ 2 และ 3 แล้วกด Re-run jobs |
 | ขั้น `firebase deploy` แจ้งว่าไม่มีสิทธิ์ | service account ขาดบทบาท หรือ API ยังไม่เปิด | ดูบทบาทของ `github-deploy` ที่หน้า IAM และสถานะ API ตามขั้นที่ 2 |
-| ขั้นตรวจหลังขึ้นระบบรอแล้วแจ้งว่าเว็บยังเป็น commit เก่า | release ใหม่ไม่ได้ขึ้น หรือ `SITE_URL` ชี้ไปที่อยู่อื่นที่ไม่ใช่เว็บนี้ | ดู log ของขั้น `firebase deploy` และค่า `SITE_URL` |
-| ชุดทดสอบหน้าจอแจ้ง error เรื่อง Content Security Policy | มี script ถูกแทรกเพิ่มระหว่างทาง หรือเว็บเริ่มโหลดไฟล์จากแหล่งใหม่ | เพิ่มแหล่งที่อนุญาตใน `firebase.json` แล้วให้ CI ตรวจกับตัวจำลองก่อน |
-
-## โดเมน devbond.space และ Cloudflare
-
-ยังไม่เสร็จ สถานะเมื่อ 22 ธันวาคม 2569
-
-- โดเมนจดไว้ที่ GoDaddy และเปลี่ยน nameserver เป็นของ Cloudflare แล้ว (ทะเบียนของโดเมนแสดงชื่อ nameserver ของ Cloudflare ตั้งแต่ 22 ธ.ค. 2569)
-- ใน Cloudflare ยังไม่มี DNS record ของ `devbond.space` โดเมนจึงยังเปิดเว็บไม่ได้
-- ขั้นถัดไปคือให้ `devbond.space` เปิดเว็บนี้โดยมี Cloudflare อยู่ด้านหน้า เมื่อใช้ได้แล้วให้ตั้งตัวแปร `SITE_URL` เป็น `https://devbond.space` เพื่อให้ CI ตรวจหลังขึ้นระบบที่โดเมนนั้น
+| ขั้นตรวจหลังขึ้นระบบรอแล้วแจ้งว่าเว็บยังเป็น commit เก่า | release ใหม่ไม่ได้ขึ้น หรือ `SITE_URL` ชี้ไปที่อยู่อื่นที่ไม่ใช่เว็บนี้ | ดู log ของขั้น `firebase deploy` และค่า `SITE_URL` แล้วเทียบ `version.json` ของ `devbond.space` กับของ `debondspace.web.app` |
+| ชุดทดสอบหน้าจอแจ้ง error เรื่อง Content Security Policy | มี script ถูกแทรกเพิ่มระหว่างทาง (เช่น เปิดฟีเจอร์ของ Cloudflare ที่แทรก script ลงหน้าเว็บ) หรือเว็บเริ่มโหลดไฟล์จากแหล่งใหม่ | เพิ่มแหล่งที่อนุญาตใน `firebase.json` แล้วให้ CI ตรวจกับตัวจำลองก่อน |
 
 ## อ้างอิง
 
@@ -250,3 +321,7 @@ npm run test:ui:deployed -- --url https://debondspace.web.app
 - [Manage live & preview channels, releases, and versions](https://firebase.google.com/docs/hosting/manage-hosting-resources) (การย้อนรุ่นและจำนวน release ที่เก็บ)
 - [Firebase pricing](https://firebase.google.com/pricing)
 - [google-github-actions/auth](https://github.com/google-github-actions/auth) (Workload Identity Federation สำหรับ GitHub Actions)
+- [Cloudflare Workers: Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) (DNS record และใบรับรองที่ Cloudflare สร้างให้)
+- [Cloudflare Workers: Limits](https://developers.cloudflare.com/workers/platform/limits/) (โควตาของแผน Free และ Error 1027)
+- [Cloudflare Workers: Rollbacks](https://developers.cloudflare.com/workers/configuration/versions-and-deployments/rollbacks/)
+- [Wrangler commands](https://developers.cloudflare.com/workers/wrangler/commands/) (`login --scopes`, `deploy`, `logout`)

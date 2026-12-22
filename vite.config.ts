@@ -34,7 +34,8 @@ export default defineConfig(({ mode }) => {
     server: { port: 5173 },
     test: {
       environment: 'node',
-      include: ['src/**/*.test.ts'],
+      // กติกาการจองอยู่ใน src ส่วน cloudflare คือ Worker ที่อยู่หน้าเว็บ
+      include: ['src/**/*.test.ts', 'cloudflare/**/*.test.js'],
     },
   };
 });

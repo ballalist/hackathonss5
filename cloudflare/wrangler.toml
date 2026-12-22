@@ -1,0 +1,16 @@
+# ค่าตั้งของ Cloudflare Worker ที่รับคำขอของ devbond.space แล้วส่งต่อไป Firebase Hosting
+# วิธีใช้อยู่ที่ docs/deployment.md หัวข้อ "โดเมน devbond.space และ Cloudflare"
+name = "devbond-space"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+# ไม่เปิดที่อยู่ *.workers.dev: เข้าได้ทางชื่อที่ผูกไว้ข้างล่างเท่านั้น
+workers_dev = false
+preview_urls = false
+
+# Custom Domain: Cloudflare สร้าง DNS record และใบรับรองของแต่ละชื่อให้เอง
+# ชื่อที่ไม่ใช่โดเมนหลัก (www) ถูก Worker พาไปที่โดเมนหลัก
+routes = [
+  { pattern = "devbond.space", custom_domain = true },
+  { pattern = "www.devbond.space", custom_domain = true },
+]

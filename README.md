@@ -13,7 +13,7 @@
 | --- | --- |
 | Claude Artifact | https://claude.ai/artifact/Sc5cBE3buzwNYsVjKvQHVJ (สร้างจาก `dist/` ของ repo นี้ จึงเป็นเว็บชุดเดียวกัน) |
 | โค้ด | repo นี้ |
-| เว็บที่ขึ้นระบบแล้ว | https://debondspace.web.app (Firebase Hosting ขึ้นโดย GitHub Actions ดู[คู่มือขึ้นระบบ](docs/deployment.md)) |
+| เว็บที่ขึ้นระบบแล้ว | https://devbond.space (ไฟล์เว็บอยู่บน Firebase Hosting ขึ้นโดย GitHub Actions และมี Cloudflare อยู่ด้านหน้า ดู[คู่มือขึ้นระบบ](docs/deployment.md)) |
 | ผลตรวจหลังขึ้นระบบ | [docs/postdeploy](docs/postdeploy) (ตรวจด้วยคำขอ HTTP และทดสอบหน้าจอบนเว็บจริง) |
 | ผลทดสอบ desktop และมือถือ | [docs/ui-test-results.md](docs/ui-test-results.md) พร้อมภาพใน [docs/screenshots](docs/screenshots) |
 | บันทึกการทำงานกับ AI และรอบแก้ไข | [docs/ai-iteration.md](docs/ai-iteration.md) |
@@ -32,7 +32,7 @@ npm run dev        # เปิด http://localhost:5173
 | คำสั่ง | ทำอะไร |
 | --- | --- |
 | `npm run build` | ตรวจ type แล้ว build ลง `dist/` (ชุดเดียวกับที่เผยแพร่เป็น Claude Artifact) |
-| `npm test` | ทดสอบหน่วยของกติกา สถานะ ข้อมูลตัวอย่าง และ API จำลอง (Vitest) |
+| `npm test` | ทดสอบหน่วยของกติกา สถานะ ข้อมูลตัวอย่าง API จำลอง และ Worker ของ Cloudflare (Vitest) |
 | `npm run test:ui` | build แล้วเปิดเบราว์เซอร์จริงเดินตามเส้นทางใช้งานที่ขนาด desktop และมือถือ เขียนรายงานกับภาพลง `docs/` |
 | `npm run typecheck` | ตรวจ type อย่างเดียว |
 | `npm run check:deploy -- --url <ที่อยู่เว็บ>` | ตรวจเว็บที่ขึ้นระบบแล้วด้วยคำขอ HTTP (หน้าเว็บ รุ่นที่ขึ้นอยู่ HTTPS และ header ความปลอดภัย) |
@@ -42,9 +42,9 @@ npm run dev        # เปิด http://localhost:5173
 
 ## ขึ้นระบบ (deploy)
 
-เว็บนี้ขึ้นอยู่บน Firebase Hosting ที่ https://debondspace.web.app ทุกครั้งที่ push ขึ้น branch `develop` GitHub Actions จะตรวจโค้ด build ทดสอบกับตัวจำลองของ Hosting ขึ้น release แล้วตรวจเว็บจริงให้ โดยยืนยันตัวกับ Google Cloud ด้วย token อายุสั้น จึงไม่มี key หรือค่าลับอยู่ใน repo
+เว็บนี้เปิดให้ใช้ที่ https://devbond.space ไฟล์เว็บอยู่บน Firebase Hosting (https://debondspace.web.app) และคำขอของโดเมนผ่าน Cloudflare ก่อน โดย Worker ใน [cloudflare/](cloudflare) ส่งต่อไป Firebase Hosting ทุกครั้งที่ push ขึ้น branch `develop` GitHub Actions จะตรวจโค้ด build ทดสอบกับตัวจำลองของ Hosting ขึ้น release แล้วตรวจเว็บจริงที่โดเมนให้ โดยยืนยันตัวกับ Google Cloud ด้วย token อายุสั้น จึงไม่มี key หรือค่าลับอยู่ใน repo
 
-ขั้นตอนตั้งค่าครั้งแรก ตัวแปร environment การขึ้นรุ่น ย้อนรุ่น ปิดและเปิดเว็บ ความปลอดภัยพื้นฐาน และวิธีตรวจหลังขึ้นระบบ อยู่ที่ [docs/deployment.md](docs/deployment.md)
+ขั้นตอนตั้งค่าครั้งแรก (รวมโดเมนและ Cloudflare) ตัวแปร environment การขึ้นรุ่น ย้อนรุ่น ปิดและเปิดเว็บ ความปลอดภัยพื้นฐาน และวิธีตรวจหลังขึ้นระบบ อยู่ที่ [docs/deployment.md](docs/deployment.md)
 
 ลองในเครื่องภายใต้ค่าตั้งของ Hosting ชุดเดียวกับเว็บจริง (ต้องมี Node.js 22 ขึ้นไป)
 
@@ -139,6 +139,7 @@ src/
 scripts/       ชุดทดสอบหน้าจอบนเบราว์เซอร์จริง และตัวตรวจเว็บหลังขึ้นระบบ
 docs/          ผลทดสอบ ภาพหน้าจอ บันทึกการทำงานกับ AI และคู่มือขึ้นระบบ
 firebase.json  ค่าตั้งของ Firebase Hosting: โฟลเดอร์ที่เสิร์ฟ header ความปลอดภัย และกฎ cache
+cloudflare/    Worker ที่รับคำขอของ devbond.space แล้วส่งต่อไป Firebase Hosting พร้อมค่าตั้งและชุดทดสอบ
 .github/       workflow CI/CD ของ GitHub Actions
 ```
 

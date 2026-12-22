@@ -13,3 +13,6 @@ test-output/
 
 # แคชของ Firebase CLI ตอน deploy จากเครื่อง
 .firebase/
+
+# ไฟล์ชั่วคราวของ wrangler (CLI ของ Cloudflare) ตอนทดสอบหรือ deploy Worker จากเครื่อง
+.wrangler/

@@ -45,7 +45,7 @@ jobs:
       - name: ตรวจ type ของ TypeScript
         run: npm run typecheck
 
-      - name: รัน unit test ของกติกาการจอง
+      - name: รัน unit test ของกติกาการจองและของ Worker หน้าเว็บ
         run: npm test
 
       - name: Build เว็บพร้อมข้อมูลรุ่นของ commit นี้
@@ -106,7 +106,7 @@ jobs:
       id-token: write
     env:
       FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
-      # ตั้งตัวแปร SITE_URL เมื่อใช้โดเมนของตัวเอง ไม่ตั้ง = ตรวจที่อยู่ที่ Firebase ให้มา
+      # SITE_URL คือที่อยู่ที่ผู้ใช้เปิดจริง (โดเมนที่ผ่าน Cloudflare) ไม่ตั้ง = ตรวจที่อยู่ที่ Firebase ให้มา
       SITE_URL: ${{ vars.SITE_URL || format('https://{0}.web.app', vars.FIREBASE_PROJECT_ID) }}
       HTTP_REPORT: docs/postdeploy/http-check-results.md
     steps:
