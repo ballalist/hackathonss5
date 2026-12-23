@@ -6,6 +6,7 @@ import { businessRules } from '../domain/businessRules';
 import type { ShopDateTime } from '../domain/types';
 import { ApiError } from '../services/apiError';
 import { DeferredBookingGateway, LocalBookingGateway } from '../services/bookingGateway';
+import { BOOKINGS_STORAGE_KEY } from '../services/bookingRepository';
 import { chooseSpace, loadFirebaseConfig, renewSandbox, setSandboxEnabled } from '../services/firestore/config';
 import type { StaffSessionRemote } from '../services/staffAuth';
 import { DEMO_NOW_PARAM, demoControls, formatDemoNow } from './demoControls';
@@ -87,6 +88,8 @@ async function connect(): Promise<StaffSessionRemote | null> {
   demoControls.subscribe(() => gateway.syncClock());
   bookingGateway.resolve(gateway);
   setInfo({ mode: 'firestore', sandbox: choice.sandbox });
+  // เว็บรุ่นก่อนเก็บรายการจองทั้งชุดในเบราว์เซอร์ รุ่นนี้ไม่ใช้แล้ว จึงไม่ทิ้งชื่อกับเบอร์โทรค้างไว้ในเครื่องของผู้ใช้
+  browserStorage?.removeItem(BOOKINGS_STORAGE_KEY);
   return staffSessions;
 }
 

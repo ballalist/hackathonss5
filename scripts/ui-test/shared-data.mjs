@@ -73,6 +73,15 @@ function waitForAvailability(page, expected) {
   );
 }
 
+/** จำนวนรายการของผู้จองคนนี้ในตารางของพนักงาน รวมรายการที่ยกเลิกแล้ว */
+function countBookingRows(page, name) {
+  return page.$$eval(
+    '.booking-table__row',
+    (rows, text) => rows.filter((row) => row.innerText.includes(text)).length,
+    name,
+  );
+}
+
 /**
  * @param run        ผลของชุดนี้ (page = เครื่องของผู้จอง)
  * @param devices    หน้าของแต่ละเครื่อง: booker, other, staff
@@ -85,8 +94,12 @@ export async function runSharedDataScenario(run, { devices, siteUrl, sandbox }) 
   const search = { startMinute: START_MINUTE, durationMinutes: 60, attendees: 2 };
   let date = '';
 
-  await run.check('หน้าเว็บบอกว่าใช้ฐานข้อมูล และในเบราว์เซอร์ไม่มีรายการจองเก็บไว้', async () => {
+  await run.check('หน้าเว็บบอกว่าใช้ฐานข้อมูล และไม่มีรายการจองค้างในเบราว์เซอร์ แม้เคยเปิดเว็บรุ่นที่เก็บในเบราว์เซอร์', async () => {
+    const { identifier } = await booker.evaluateOnNewDocument((key) => {
+      if (window.location.protocol.startsWith('http')) localStorage.setItem(key, '[]');
+    }, LOCAL_BOOKINGS_KEY);
     await openFresh(booker, bookPage);
+    await booker.removeScriptToEvaluateOnNewDocument(identifier);
     await waitForText(booker, 'ว่าง ', '#results-heading');
     await waitForText(booker, sandbox ? 'โหมดทดลอง: ข้อมูลตัวอย่างชุดนี้' : 'ฐานข้อมูลเดียวกันทุกอุปกรณ์', '.app-footer');
     const stored = await booker.evaluate((key) => localStorage.getItem(key), LOCAL_BOOKINGS_KEY);
@@ -173,16 +186,14 @@ export async function runSharedDataScenario(run, { devices, siteUrl, sandbox }) 
       await goTo(booker, 'book');
       await searchRooms(booker, { ...search, date });
       await waitForAvailability(booker, 'ว่าง');
+      // ตัวจำลองที่เปิดค้างไว้อาจมีรายการของการทดสอบครั้งก่อน จึงนับเฉพาะที่เพิ่มขึ้น
+      const earlier = await countBookingRows(staff, UNLUCKY_BOOKER.name);
       const expectLostReply = await loseNextSaveReply(booker);
       unluckyCode = await submitRequest(booker, UNLUCKY_BOOKER);
       await expectLostReply();
       await waitForBookingRow(staff, unluckyCode, UNLUCKY_BOOKER.name);
-      const rows = await staff.$$eval(
-        '.booking-table__row',
-        (all, name) => all.filter((row) => row.innerText.includes(name)).length,
-        UNLUCKY_BOOKER.name,
-      );
-      assert(rows === 1, `ร้านเห็นคำขอเดียวกัน ${rows} รายการ`);
+      const added = (await countBookingRows(staff, UNLUCKY_BOOKER.name)) - earlier;
+      assert(added === 1, `ร้านเห็นคำขอเดียวกัน ${added} รายการ`);
     }),
   );
 
