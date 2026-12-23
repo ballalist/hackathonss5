@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { ShopDateTime } from '../domain/types';
-import { fromShopDateTime, isValidIsoDate, parseTime } from '../domain/time';
-import type { DemoFlag, DemoHooks } from '../services/bookingApi';
+import { formatTime, fromShopDateTime, isValidIsoDate, parseTime } from '../domain/time';
+import type { DemoFlag, DemoHooks } from '../services/apiError';
 
 export interface DemoState {
   /** เวลาจำลองสำหรับทดสอบเช็กอินและไม่มาตามนัด null = ใช้เวลาจริง */
@@ -10,12 +10,20 @@ export interface DemoState {
   raceOnNextCreate: boolean;
 }
 
+/** ชื่อของเวลาจำลองในที่อยู่หน้าเว็บ */
+export const DEMO_NOW_PARAM = 'demoNow';
+
+/** ค่าที่ parseDemoNow อ่านกลับได้ */
+export function formatDemoNow({ date, minute }: ShopDateTime): string {
+  return `${date}T${formatTime(minute)}`;
+}
+
 /**
  * เวลาจำลองตั้งต้นจากที่อยู่หน้าเว็บ เช่น ?demoNow=2026-12-18T13:10
  * ใช้เปิดต้นแบบในสถานการณ์ที่กำหนดได้แน่นอน ชุดทดสอบ UI (scripts/ui-smoke.mjs) พึ่งค่านี้
  */
 export function parseDemoNow(search: string): ShopDateTime | null {
-  const match = new URLSearchParams(search).get('demoNow')?.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})$/);
+  const match = new URLSearchParams(search).get(DEMO_NOW_PARAM)?.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})$/);
   if (!match || !isValidIsoDate(match[1])) return null;
   const minute = parseTime(match[2]);
   return minute === null ? null : { date: match[1], minute };
@@ -36,6 +44,8 @@ export class DemoControls implements DemoHooks {
     raceOnNextCreate: false,
   };
   private readonly listeners = new Set<() => void>();
+  /** เวลาของ server ลบเวลาของเครื่องนี้ ใช้แก้เวลาจริงเมื่อนาฬิกาของเครื่องคลาด (ดู loadFirebaseConfig) */
+  private clockOffsetMs = 0;
 
   getState = (): DemoState => this.state;
 
@@ -58,7 +68,16 @@ export class DemoControls implements DemoHooks {
     return true;
   }
 
-  nowMs = (): number => (this.state.simulatedNow ? fromShopDateTime(this.state.simulatedNow) : Date.now());
+  setClockOffset(offsetMs: number): void {
+    if (offsetMs === this.clockOffsetMs) return;
+    this.clockOffsetMs = offsetMs;
+    this.listeners.forEach((listener) => listener());
+  }
+
+  /** เวลาจริงตอนนี้ แก้ตามนาฬิกาของ server แล้ว */
+  realNowMs = (): number => Date.now() + this.clockOffsetMs;
+
+  nowMs = (): number => (this.state.simulatedNow ? fromShopDateTime(this.state.simulatedNow) : this.realNowMs());
 }
 
 export const demoControls = new DemoControls();

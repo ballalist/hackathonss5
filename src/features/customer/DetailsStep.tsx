@@ -15,8 +15,9 @@ import {
 } from '../../domain/bookingValidation';
 import { quotePrice } from '../../domain/pricing';
 import type { CustomerContact } from '../../domain/types';
-import { type ApiError, toApiError } from '../../services/bookingApi';
+import { type ApiError, toApiError } from '../../services/apiError';
 import { useBookingData } from '../../state/BookingDataProvider';
+import { useDataSource } from '../../state/dataSource';
 import { useBookingDraft } from '../../state/BookingDraftProvider';
 import { useNow } from '../../state/ClockProvider';
 import { rememberBooking } from '../../state/rememberedBookings';
@@ -49,6 +50,7 @@ function messagesFor(issues: RuleIssue[], field: FieldKey, visible: boolean): st
 export function DetailsStep({ headingRef }: { headingRef: RefObject<HTMLHeadingElement> }) {
   const { draft, updateDraft } = useBookingDraft();
   const { bookings, createBooking } = useBookingData();
+  const { mode, sandbox } = useDataSource();
   const now = useNow();
   const showToast = useToast();
 
@@ -130,7 +132,8 @@ export function DetailsStep({ headingRef }: { headingRef: RefObject<HTMLHeadingE
   }
 
   const termsErrors = messagesFor(issues, 'acceptTerms', isVisible('acceptTerms'));
-  const showSlotProblem = slotIssues.length > 0 && failure?.kind !== 'conflict';
+  // ระหว่างบันทึก ช่วงเวลาที่เพิ่งกันให้รายการนี้อาจมาถึงหน้าจอก่อนคำตอบ จึงยังไม่ถือว่าห้องถูกคนอื่นจอง
+  const showSlotProblem = slotIssues.length > 0 && !isSaving && failure?.kind !== 'conflict';
   const showFormSummary = hasSubmitted && formIssues.length > 0 && !failure;
 
   return (
@@ -206,6 +209,9 @@ export function DetailsStep({ headingRef }: { headingRef: RefObject<HTMLHeadingE
 
           <fieldset className="fieldset">
             <legend className="card__title">ข้อมูลผู้จอง</legend>
+            {mode === 'firestore' && !sandbox && (
+              <p className="field__hint">เว็บนี้ยังเป็นต้นแบบ โปรดใช้ชื่อและเบอร์โทรสมมติแทนข้อมูลจริง</p>
+            )}
             <Field
               id="booking-name"
               label="ชื่อผู้จอง"

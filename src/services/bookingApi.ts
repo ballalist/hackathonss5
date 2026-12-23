@@ -5,48 +5,14 @@ import { createBookingRecord, generateBookingCode } from '../domain/bookingFacto
 import { type BookingAction, BookingRuleError, applyBookingAction } from '../domain/bookingStatus';
 import {
   type BookingRequestInput,
-  type RuleIssue,
   normalizePhone,
   toConfirmedSelection,
   validateBookingRequest,
 } from '../domain/bookingValidation';
 import { toShopDateTime } from '../domain/time';
+import { ApiError, DEFAULT_LATENCY_MS, type DemoHooks, delay } from './apiError';
+import { authorizeAction, authorizeCreate } from './bookingPolicy';
 import type { BookingRepository } from './bookingRepository';
-
-export type ApiErrorKind =
-  | 'network'
-  | 'validation'
-  | 'conflict'
-  | 'stale'
-  | 'not_found'
-  | 'not_allowed'
-  /** ยังไม่เข้าสู่ระบบ หรือชื่อผู้ใช้กับรหัสผ่านไม่ถูกต้อง */
-  | 'unauthenticated';
-
-/** ข้อผิดพลาดจากชั้นข้อมูล แยกชนิดเพื่อให้หน้าจอเลือกข้อความและทางออกที่เหมาะสม */
-export class ApiError extends Error {
-  readonly kind: ApiErrorKind;
-  readonly issues: RuleIssue[];
-
-  constructor(kind: ApiErrorKind, message: string, issues: RuleIssue[] = []) {
-    super(message);
-    this.name = 'ApiError';
-    this.kind = kind;
-    this.issues = issues;
-  }
-}
-
-export function toApiError(error: unknown): ApiError {
-  if (error instanceof ApiError) return error;
-  return new ApiError('network', 'เกิดข้อผิดพลาดที่ไม่คาดคิด ลองอีกครั้ง');
-}
-
-export type DemoFlag = 'failNextRequest' | 'raceOnNextCreate';
-
-/** ตัวช่วยสาธิต: ให้คำขอถัดไปล้มเหลว หรือมีลูกค้าอีกรายจองตัดหน้า */
-export interface DemoHooks {
-  consume(flag: DemoFlag): boolean;
-}
 
 export interface BookingApiOptions {
   repository: BookingRepository;
@@ -68,10 +34,10 @@ export interface CreateBookingOptions {
   depositReceived?: boolean;
 }
 
-export const DEFAULT_LATENCY_MS = 450;
-
 /**
- * API จำลองของระบบจอง ทำงานในเบราว์เซอร์และคืน Promise เหมือนเรียก backend จริง
+ * ชั้นข้อมูลของโหมดที่เก็บรายการจองในเบราว์เซอร์ (localStorage) คืน Promise เหมือนเรียกฐานข้อมูลจริง
+ * ใช้เมื่อเว็บไม่ได้ต่อกับ Cloud Firestore: ตอนพัฒนาในเครื่อง ใน Claude Artifact และในการทดสอบหน่วย
+ * โหมดที่ต่อฐานข้อมูลจริงอยู่ที่ services/firestore ทั้งสองโหมดใช้กติกาชุดเดียวกันจาก domain และ bookingPolicy
  * กติกาทั้งหมดถูกตรวจซ้ำที่นี่ตอนบันทึก หน้าจอจึงไม่ใช่ด่านเดียวที่กันจองซ้อน
  */
 export class BookingApi {
@@ -96,7 +62,7 @@ export class BookingApi {
     const { repository, rooms, rules, clock, random } = this.options;
     const nowMs = clock();
     const confirmImmediately = createOptions.confirmImmediately ?? false;
-    this.authorizeCreate(input, actor, confirmImmediately);
+    authorizeCreate(input, actor, confirmImmediately, this.options);
 
     let bookings = repository.load();
     const validate = () => validateBookingRequest(input, { rooms, bookings, rules, now: toShopDateTime(nowMs) });
@@ -161,7 +127,7 @@ export class BookingApi {
         'รายการนี้เพิ่งถูกแก้ไขจากอีกหน้าจอ ระบบโหลดข้อมูลล่าสุดให้แล้ว ตรวจสอบก่อนทำรายการอีกครั้ง',
       );
     }
-    this.authorize(action, actor);
+    authorizeAction(action, actor, this.options);
 
     let updated: Booking;
     try {
@@ -189,49 +155,6 @@ export class BookingApi {
   async resetDemoData(): Promise<Booking[]> {
     await this.simulateNetwork();
     return this.options.repository.reset();
-  }
-
-  private authorize(action: BookingAction, actor: Actor): void {
-    if (action.type === 'cancel' && actor.kind === 'customer') return;
-    const member = this.requireStaff(actor);
-    if (action.type === 'owner_decide' && member.role !== 'owner') {
-      throw new ApiError('not_allowed', 'เฉพาะเจ้าของร้านที่บันทึกผลตัดสินได้');
-    }
-  }
-
-  /** ลูกค้าส่งได้เฉพาะคำขอจากเว็บที่รอยืนยัน ส่วนช่องทาง LINE และหน้าร้านต้องบันทึกโดยพนักงานที่ระบบรู้จัก */
-  private authorizeCreate(input: BookingRequestInput, actor: Actor, confirmImmediately: boolean): void {
-    if (actor.kind === 'customer') {
-      if (confirmImmediately) throw new ApiError('not_allowed', 'เฉพาะพนักงานที่ยืนยันการจองได้');
-      if (input.channel !== 'web') throw new ApiError('not_allowed', 'การจองจาก LINE หรือหน้าร้านต้องบันทึกโดยพนักงาน');
-      return;
-    }
-    this.requireStaff(actor);
-    if (input.channel === 'web') {
-      throw new ApiError('not_allowed', 'พนักงานบันทึกได้เฉพาะการจองที่ลูกค้าแจ้งทาง LINE หรือหน้าร้าน');
-    }
-  }
-
-  /**
-   * ผู้ทำรายการฝั่งร้านต้องเป็นคนเดียวกับที่เข้าสู่ระบบอยู่ ไม่เชื่อชื่อที่หน้าจอส่งมา
-   * พนักงานจึงอ้างเป็นเจ้าของร้านเพื่อบันทึกผลตัดสินไม่ได้ และประวัติของรายการบอกผู้ทำได้ตรง (R02, R03)
-   */
-  private requireStaff(actor: Actor): StaffMember {
-    if (actor.kind !== 'staff') {
-      throw new ApiError('not_allowed', 'รายการนี้ต้องทำโดยพนักงาน');
-    }
-    const signedInStaffId = this.options.signedInStaffId();
-    if (signedInStaffId === null) {
-      throw new ApiError('unauthenticated', 'เข้าสู่ระบบพนักงานก่อนทำรายการนี้');
-    }
-    const member = this.options.staff.find((candidate) => candidate.id === actor.staffId);
-    if (!member) {
-      throw new ApiError('not_allowed', 'ไม่พบผู้ทำรายการนี้ในระบบ ออกจากระบบแล้วเข้าใหม่อีกครั้ง');
-    }
-    if (member.id !== signedInStaffId) {
-      throw new ApiError('not_allowed', 'ผู้ทำรายการไม่ตรงกับบัญชีที่เข้าสู่ระบบอยู่ ออกจากระบบแล้วเข้าใหม่อีกครั้ง');
-    }
-    return member;
   }
 
   /** จำลองลูกค้าอีกรายที่ได้ห้องเดียวกันไปก่อนเสี้ยววินาที เพื่อทดสอบการกันจองซ้อนตอนบันทึก */
@@ -276,9 +199,7 @@ export class BookingApi {
 
   private async simulateNetwork(): Promise<void> {
     const latencyMs = this.options.latencyMs ?? DEFAULT_LATENCY_MS;
-    if (latencyMs > 0) {
-      await new Promise((resolve) => setTimeout(resolve, latencyMs));
-    }
+    if (latencyMs > 0) await delay(latencyMs);
     if (this.options.demo?.consume('failNextRequest')) {
       throw new ApiError('network', 'เชื่อมต่อระบบจองไม่สำเร็จ ตรวจสอบอินเทอร์เน็ตแล้วลองอีกครั้ง');
     }

@@ -4,7 +4,7 @@ import { Button } from '../../components/Button';
 import { Field } from '../../components/Field';
 import type { BookingAction } from '../../domain/bookingStatus';
 import type { Booking } from '../../domain/types';
-import { toApiError } from '../../services/bookingApi';
+import { toApiError } from '../../services/apiError';
 import { useBookingData } from '../../state/BookingDataProvider';
 import type { ActingStaff } from '../../state/staffSession';
 

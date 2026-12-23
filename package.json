@@ -12,11 +12,14 @@
     "test": "vitest run",
     "test:ui": "npm run build && node scripts/ui-smoke.mjs",
     "test:ui:deployed": "node scripts/ui-smoke.mjs",
+    "test:emulator": "vitest run --config vitest.emulator.config.ts",
+    "rules:stamp": "node scripts/rules-version.mjs",
     "check:deploy": "node scripts/postdeploy-check.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.2",
     "@fontsource-variable/noto-sans-thai": "^5.3.1",
+    "firebase": "11.10.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },

@@ -5,7 +5,7 @@ import { EmptyState } from '../../components/EmptyState';
 import { Field } from '../../components/Field';
 import { getDisplayStatus } from '../../domain/bookingStatus';
 import type { Booking, ShopDateTime } from '../../domain/types';
-import { toApiError } from '../../services/bookingApi';
+import { toApiError } from '../../services/apiError';
 import { useBookingData } from '../../state/BookingDataProvider';
 import { useNow } from '../../state/ClockProvider';
 import { rememberBooking, useRememberedBookingIds } from '../../state/rememberedBookings';
@@ -125,16 +125,17 @@ function LookupForm() {
 
 /** หน้าติดตามสถานะการจองของลูกค้า ไม่ต้องล็อกอิน: จำรายการที่จองจากอุปกรณ์นี้ และค้นหาด้วยรหัสกับเบอร์โทร */
 export function MyBookingsPage() {
-  const { bookings, loadState, loadError, reload } = useBookingData();
+  const { bookings, mine, loadState, loadError, reload } = useBookingData();
   const rememberedIds = useRememberedBookingIds();
   const now = useNow();
 
   const myBookings = useMemo(() => {
-    const found = rememberedIds
+    // ฐานข้อมูลรู้เองว่ารายการไหนเป็นของเบราว์เซอร์นี้ โหมดเก็บในเบราว์เซอร์ใช้รหัสที่จำไว้
+    const found = (mine ?? rememberedIds)
       .map((id) => bookings.find((booking) => booking.id === id))
       .filter((booking): booking is Booking => booking !== undefined);
     return sortForCustomer(found, now);
-  }, [rememberedIds, bookings, now]);
+  }, [mine, rememberedIds, bookings, now]);
 
   return (
     <div className="page page--narrow">

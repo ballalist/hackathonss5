@@ -23,7 +23,7 @@ import {
 import { formatBaht } from '../../domain/pricing';
 import { formatDuration, formatTime } from '../../domain/time';
 import type { Actor, Booking, BookingChannel, CustomerContact, IsoDate, TimeSelection } from '../../domain/types';
-import { toApiError } from '../../services/bookingApi';
+import { toApiError } from '../../services/apiError';
 import { useBookingData } from '../../state/BookingDataProvider';
 import { createInitialDraft } from '../../state/BookingDraftProvider';
 import { useNow } from '../../state/ClockProvider';
@@ -76,7 +76,8 @@ export function CreateBookingDialog({ initialDate, actor, onClose, onCreated }: 
   // ห้องที่เลือกไว้นับว่าเลือกอยู่ต่อเมื่อยังว่างตามวัน เวลา และจำนวนคนล่าสุด
   // เปลี่ยนเวลาแล้วห้องไม่ว่าง = ยังไม่ได้เลือกห้อง ยอดรวมและมัดจำของห้องเดิมจึงไม่ค้างอยู่บนจอ
   const selectedRoomId = selectedResult?.availability.status === 'available' ? roomId : '';
-  const selectionLapsed = search.phase === 'ready' && roomId !== '' && selectedRoomId === '';
+  // ระหว่างบันทึก ช่วงเวลาที่เพิ่งกันให้รายการนี้อาจมาถึงหน้าจอก่อนคำตอบ จึงยังไม่ถือว่าห้องไม่ว่างแล้ว
+  const selectionLapsed = search.phase === 'ready' && roomId !== '' && selectedRoomId === '' && !isSaving;
 
   const input = useMemo<BookingRequestInput>(
     () => ({ roomId: selectedRoomId, selection, attendeeCount, customer, note, channel }),

@@ -9,7 +9,7 @@ import { getCustomerCancelAvailability, isDepositRefundable } from '../../domain
 import { formatBaht } from '../../domain/pricing';
 import { fromShopDateTime } from '../../domain/time';
 import type { Booking } from '../../domain/types';
-import { toApiError } from '../../services/bookingApi';
+import { toApiError } from '../../services/apiError';
 import { useBookingData } from '../../state/BookingDataProvider';
 import { useNow } from '../../state/ClockProvider';
 import { useToast } from '../../state/ToastProvider';

@@ -6,12 +6,12 @@ import { LandingPage } from './features/landing/LandingPage';
 import { RulesPage } from './features/rules/RulesPage';
 import { AppFooter } from './features/shell/AppFooter';
 import { AppHeader } from './features/shell/AppHeader';
-import { SimulatedClockNotice } from './features/shell/SimulatedClockNotice';
+import { DemoNotice } from './features/shell/DemoNotice';
 import { StaffArea } from './features/staff/StaffArea';
 import { BookingDataProvider } from './state/BookingDataProvider';
 import { type BookingDraft, BookingDraftProvider } from './state/BookingDraftProvider';
 import { ClockProvider } from './state/ClockProvider';
-import { bookingApi } from './state/services';
+import { bookingGateway } from './state/dataSource';
 import { useSignedInStaff } from './state/staffSession';
 import { ToastProvider } from './state/ToastProvider';
 import { type Route, useHashRoute, useHashSection } from './state/useHashRoute';
@@ -60,7 +60,7 @@ function AppShell() {
         ข้ามไปเนื้อหาหลัก
       </a>
       <AppHeader route={route} />
-      <SimulatedClockNotice />
+      <DemoNotice />
       {/* หน้าแรกมีส่วนที่พื้นเต็มความกว้างจอ จึงจัดความกว้างของเนื้อหาเองในแต่ละส่วน */}
       <main id="main" ref={mainRef} tabIndex={-1} className={cx('app__main', route === 'home' && 'app__main--bleed')}>
         <Component />
@@ -74,7 +74,7 @@ export function App({ initialDraft }: { initialDraft: BookingDraft }) {
   return (
     <ClockProvider>
       <ToastProvider>
-        <BookingDataProvider api={bookingApi}>
+        <BookingDataProvider gateway={bookingGateway}>
           <BookingDraftProvider initialDraft={initialDraft}>
             <AppShell />
           </BookingDraftProvider>

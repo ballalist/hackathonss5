@@ -23,6 +23,10 @@ export default defineConfig(({ mode }) => {
   return {
     // ใช้ path แบบ relative เพื่อให้ไฟล์ที่ build แล้วเปิดได้จากโฟลเดอร์ย่อยหรือ Claude Artifact
     base: './',
+    define: {
+      // true = เว็บชุดนี้ต้องต่อฐานข้อมูลเสมอ ต่อไม่ได้ให้แจ้งผู้ใช้ ไม่สลับไปเก็บในเบราว์เซอร์ (ดู src/state/dataSource.ts)
+      __DATABASE_REQUIRED__: JSON.stringify(env.APP_DATABASE === 'required'),
+    },
     plugins: [
       react(),
       versionFile({
@@ -35,7 +39,9 @@ export default defineConfig(({ mode }) => {
     test: {
       environment: 'node',
       // กติกาการจองอยู่ใน src ส่วน cloudflare คือ Worker ที่อยู่หน้าเว็บ
-      include: ['src/**/*.test.ts', 'cloudflare/**/*.test.js'],
+      include: ['src/**/*.test.ts', 'cloudflare/**/*.test.js', 'scripts/**/*.test.js'],
+      // ชุดที่ต้องมีตัวจำลอง Firebase รันแยกด้วย npm run test:emulator
+      exclude: ['**/*.emulator.test.ts'],
     },
   };
 });

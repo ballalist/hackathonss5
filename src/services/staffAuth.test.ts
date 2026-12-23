@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { StaffAccount } from '../data/staffAccounts';
 import { staffMembers } from '../data/staff';
-import { ApiError, type DemoFlag } from './bookingApi';
+import { ApiError, type DemoFlag } from './apiError';
 import { STAFF_SESSION_STORAGE_KEY, StaffAuth } from './staffAuth';
 import { type KeyValueStorage, MemoryStorage } from './storage';
 

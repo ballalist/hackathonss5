@@ -5,7 +5,8 @@ import { businessRules as rules } from '../domain/businessRules';
 import type { BookingRequestInput } from '../domain/bookingValidation';
 import type { Actor } from '../domain/types';
 import { atMs, makeBooking, minutes } from '../testing/fixtures';
-import { ApiError, BookingApi, type DemoFlag } from './bookingApi';
+import { ApiError, type DemoFlag } from './apiError';
+import { BookingApi } from './bookingApi';
 import { BookingRepository } from './bookingRepository';
 import { MemoryStorage } from './storage';
 

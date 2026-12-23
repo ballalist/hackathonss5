@@ -3,7 +3,8 @@ import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
 import { Field } from '../../components/Field';
 import { Icon } from '../../components/Icon';
-import { toApiError } from '../../services/bookingApi';
+import { toApiError } from '../../services/apiError';
+import { useDataSource } from '../../state/dataSource';
 import { staffAuth } from '../../state/services';
 import { useToast } from '../../state/ToastProvider';
 
@@ -16,6 +17,7 @@ export const STAFF_LOGIN_TITLE_ID = 'staff-login-title';
  */
 export function StaffLoginPage() {
   const showToast = useToast();
+  const { mode } = useDataSource();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [isPasswordShown, setIsPasswordShown] = useState(false);
@@ -26,6 +28,8 @@ export function StaffLoginPage() {
   const passwordRef = useRef<HTMLInputElement>(null);
   const failureRef = useRef<HTMLDivElement>(null);
 
+  /** เหตุผลที่ถูกพากลับมาหน้านี้ เช่น การเข้าสู่ระบบหมดเวลา */
+  const signedOutReason = staffAuth.getNotice();
   const usernameMissing = username.trim() === '';
   const passwordMissing = password === '';
 
@@ -82,6 +86,11 @@ export function StaffLoginPage() {
         onSubmit={handleSubmit}
         noValidate
       >
+        {signedOutReason && !failureMessage && (
+          <Alert tone="warning" title="การเข้าสู่ระบบสิ้นสุดแล้ว">
+            {signedOutReason}
+          </Alert>
+        )}
         {failureMessage && (
           <Alert ref={failureRef} tone="error" title="เข้าสู่ระบบไม่สำเร็จ">
             {failureMessage}
@@ -136,7 +145,10 @@ export function StaffLoginPage() {
       </form>
 
       <p className="staff-login__note">
-        ต้นแบบนี้ใช้บัญชีสาธิตซึ่งระบุไว้ใน README ของ repo และตรวจรหัสผ่านในเบราว์เซอร์ ระบบจริงต้องตรวจที่เซิร์ฟเวอร์
+        ต้นแบบนี้ใช้บัญชีสาธิตซึ่งระบุไว้ใน README ของ repo{' '}
+        {mode === 'firestore'
+          ? 'ฐานข้อมูลเป็นผู้ตรวจรหัสผ่าน และตรวจสิทธิ์ทุกครั้งที่อ่านหรือแก้รายการจอง ระบบจริงต้องใช้บัญชีรายคนที่ไม่เปิดเผยรหัสผ่าน'
+          : 'และตรวจรหัสผ่านในเบราว์เซอร์ ระบบจริงต้องตรวจที่เซิร์ฟเวอร์'}
       </p>
     </div>
   );

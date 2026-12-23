@@ -15,7 +15,7 @@ import {
 import { formatBaht } from '../../domain/pricing';
 import { formatTime, fromShopDateTime, isBefore } from '../../domain/time';
 import type { Actor, Booking } from '../../domain/types';
-import { toApiError } from '../../services/bookingApi';
+import { toApiError } from '../../services/apiError';
 import { useBookingData } from '../../state/BookingDataProvider';
 import { useNow } from '../../state/ClockProvider';
 import { useToast } from '../../state/ToastProvider';

@@ -1,0 +1,479 @@
+rules_version = '2';
+
+// กติกาของ Cloud Firestore: ด่านสุดท้ายที่ตรวจทุกการอ่านและการเขียน ไม่ว่าคำขอมาจากหน้าเว็บหรือโปรแกรมอื่น
+// หน้าเว็บตรวจกติกาชุดเดียวกันก่อนส่ง (src/domain, src/services) เพื่อบอกผู้ใช้ว่าต้องแก้อะไร
+// ส่วนไฟล์นี้ทำให้ผู้ที่ข้ามหน้าเว็บจองซ้อน อ่านข้อมูลของคนอื่น หรือแก้ราคาไม่ได้
+//
+// โครงข้อมูลอธิบายไว้ใน docs/database.md
+// แก้ไฟล์นี้แล้วรัน: npm run rules:stamp (ปรับเลขรุ่น) และ npm run test:emulator (ทดสอบกับตัวจำลอง)
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- ค่าคงที่ ต้องตรงกับโค้ด (npm test เทียบให้) ----------
+
+    // src/data/rooms.ts
+    function rooms() {
+      return {
+        'tab': {'capacity': 4, 'price': 200},
+        'shift': {'capacity': 6, 'price': 300},
+        'enter': {'capacity': 10, 'price': 500},
+        'ctrl': {'capacity': 16, 'price': 800}
+      };
+    }
+
+    // src/domain/businessRules.ts
+    function limits() {
+      return {
+        'openMinute': 540,
+        'closeMinute': 1200,
+        'slotMinutes': 30,
+        'minDurationMinutes': 60,
+        'maxDurationMinutes': 240,
+        'durationStepMinutes': 30,
+        'bufferMinutes': 15,
+        'maxAdvanceDays': 30,
+        'checkInOpensMinutesBefore': 15,
+        'noShowGraceMinutes': 15
+      };
+    }
+
+    // วันหยุดประจำสัปดาห์: 1 = จันทร์ ... 7 = อาทิตย์
+    function closedWeekdays() {
+      return [1];
+    }
+
+    function closedDates() {
+      return ['2026-12-31', '2027-01-01'];
+    }
+
+    // บัญชีพนักงาน: SHA-256 ของตัวพิสูจน์รหัสผ่าน (staffKeyFor ใน src/services/firestore/bookingDoc.ts)
+    function staffKeyHashes() {
+      return {
+        'staff-morning': '4857db69925200baf4e18ff1d78bb86d16b45f705cbea9e1e42eb7fcc2776476',
+        'staff-afternoon': '5690ababb90687f37bf89b51c9b79d0741c61b897dd24abfd01316175a8f421e',
+        'owner-nan': '3aef55e3d003b5ba4ffe2c2bf67be25ed8a600484cd1e375458ae32a12e9f73e'
+      };
+    }
+
+    // ช่องเวลาของหนึ่งวัน ช่องละ 15 นาที ตั้งแต่เวลาเปิดร้านถึงเวลาเตรียมห้องหลังปิดร้าน
+    // การจองหนึ่งรายการกันช่องตั้งแต่เวลาเริ่มจนถึงเวลาสิ้นสุดบวกเวลาเตรียมห้อง
+    function dayCells() {
+      return '09:00 09:15 09:30 09:45 10:00 10:15 10:30 10:45 11:00 11:15 11:30 11:45 12:00 12:15 12:30 12:45 13:00 13:15 13:30 13:45 14:00 14:15 14:30 14:45 15:00 15:15 15:30 15:45 16:00 16:15 16:30 16:45 17:00 17:15 17:30 17:45 18:00 18:15 18:30 18:45 19:00 19:15 19:30 19:45 20:00'.split(' ');
+    }
+
+    function cellsOf(booking) {
+      let open = limits().openMinute;
+      return dayCells()[(booking.startMinute - open) / 15 : (booking.endMinute + limits().bufferMinutes - open) / 15];
+    }
+
+    // ---------- เวลา ----------
+
+    function dayOf(date) {
+      return timestamp.date(int(date[0:4]), int(date[5:7]), int(date[8:10]));
+    }
+
+    // เวลาร้าน (UTC+7) เป็นมิลลิวินาที รูปแบบเดียวกับเวลาที่เก็บในรายการจอง
+    function shopTimeMs(date, minute) {
+      return dayOf(date).toMillis() + (minute - 420) * 60000;
+    }
+
+    // ---------- ผู้ใช้ ----------
+
+    // ผู้เปิดเว็บทุกคนได้ uid แบบไม่ระบุตัวตนจาก Firebase Authentication
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function staffSession() {
+      return get(/databases/$(database)/documents/staffSessions/$(request.auth.uid));
+    }
+
+    function isStaff() {
+      return staffSession() != null && staffSession().data.expireAt > request.time;
+    }
+
+    // ผู้ทำรายการฝั่งร้านคือเจ้าของบัญชีที่เข้าสู่ระบบอยู่เท่านั้น อ้างชื่อคนอื่นไม่ได้
+    function staffActor() {
+      return {'kind': 'staff', 'staffId': staffSession().data.staffId};
+    }
+
+    // ---------- การเข้าสู่ระบบของพนักงาน ----------
+
+    match /staffSessions/{uid} {
+      allow get, delete: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid && sessionIsValid(request.resource.data);
+
+      function sessionIsValid(session) {
+        return session.keys().hasOnly(['staffId', 'key', 'sAt', 'expireAt'])
+          && session.staffId in staffKeyHashes()
+          && session.key is string
+          && hashing.sha256(session.key).toHexString().lower() == staffKeyHashes()[session.staffId]
+          && session.sAt == request.time
+          && session.expireAt is timestamp
+          && session.expireAt > request.time
+          && session.expireAt <= request.time + duration.value(13, 'h');
+      }
+    }
+
+    // ---------- พื้นที่ข้อมูล: main = ข้อมูลจริงของร้าน, demo-... = ข้อมูลทดลองของเบราว์เซอร์หนึ่งเครื่อง ----------
+
+    match /spaces/{space} {
+      function isSandbox() {
+        return space.matches('^demo-[a-z0-9]{20}$');
+      }
+
+      function inKnownSpace() {
+        return signedIn() && (space == 'main' || isSandbox());
+      }
+
+      function bookingPath(bid) {
+        return /databases/$(database)/documents/spaces/$(space)/bookings/$(bid);
+      }
+
+      function roomDayPath(booking) {
+        return /databases/$(database)/documents/spaces/$(space)/roomDays/$(booking.roomId + '_' + booking.date);
+      }
+
+      function grantPath(bid) {
+        return /databases/$(database)/documents/spaces/$(space)/grants/$(request.auth.uid + '_' + bid);
+      }
+
+      // ข้อมูลทดลองต้องมีวันหมดอายุ (นโยบาย TTL ลบให้) ข้อมูลจริงของร้านต้องไม่มี
+      function expiryIsValid(data) {
+        return isSandbox()
+          ? (data.expireAt is timestamp && data.expireAt <= request.time + duration.value(8, 'd'))
+          : !('expireAt' in data);
+      }
+
+      // เวลาที่ผู้เขียนแจ้งต้องตรงกับเวลาจริง ยกเว้นข้อมูลทดลองซึ่งใช้เวลาจำลองได้
+      function clockIsHonest(atMs) {
+        return isSandbox()
+          || (atMs >= request.time.toMillis() - 300000 && atMs <= request.time.toMillis() + 300000);
+      }
+
+      // บอกว่าพื้นที่ทดลองนี้ใส่ข้อมูลตัวอย่างแล้ว
+      allow get: if inKnownSpace() && isSandbox();
+      allow create: if inKnownSpace() && isSandbox()
+        && request.resource.data.keys().hasOnly(['sAt', 'expireAt'])
+        && request.resource.data.sAt == request.time
+        && expiryIsValid(request.resource.data);
+
+      // ---------- รายการจอง ----------
+
+      match /bookings/{bid} {
+        // มีชื่อและเบอร์โทรของลูกค้า: อ่านได้เฉพาะผู้จอง พนักงาน และผู้ที่พิสูจน์รหัสการจองกับเบอร์โทรแล้ว
+        allow get: if signedIn()
+          && ((resource != null && resource.data.ownerUid == request.auth.uid) || isStaff() || exists(grantPath(bid)));
+        allow list: if signedIn() && (resource.data.ownerUid == request.auth.uid || isStaff());
+
+        allow create: if inKnownSpace()
+          && request.resource.data.sAt == request.time
+          && expiryIsValid(request.resource.data)
+          && ('seed' in request.resource.data
+            ? sampleIsValid(request.resource.data)
+            : (contentIsValid(request.resource.data)
+              && timeIsValid(request.resource.data)
+              && creatorIsValid(request.resource.data)
+              && slotIsClaimed(request.resource.data)));
+
+        allow update: if inKnownSpace() && changeIsValid(resource.data, request.resource.data);
+
+        function bookingFields() {
+          return [
+            'code', 'roomId', 'date', 'startMinute', 'endMinute', 'attendeeCount', 'customer', 'note', 'channel',
+            'status', 'blocksAvailability', 'totalPrice', 'depositAmount', 'depositReceived', 'needsOwnerDecision',
+            'revision', 'createdAt', 'updatedAt', 'history', 'ownerUid', 'lookupId', 'sAt', 'expireAt'
+          ];
+        }
+
+        // ข้อมูลตัวอย่างไม่ผ่านขั้นการจองปกติ (มีรายการเมื่อวานและรายการที่จบแล้ว) จึงมีได้เฉพาะในพื้นที่ทดลอง
+        function sampleIsValid(booking) {
+          return isSandbox()
+            && booking.keys().hasOnly(bookingFields().concat(['seed']))
+            && booking.seed == true
+            && booking.ownerUid == ''
+            && booking.code.size() <= 10
+            && booking.note.size() <= 300
+            && booking.history.size() <= 10;
+        }
+
+        // ข้อมูลผู้จอง จำนวนคน ราคา และมัดจำ
+        function contentIsValid(booking) {
+          let room = rooms()[booking.roomId];
+          return booking.keys().hasOnly(bookingFields())
+            && booking.code.matches('^SB-[A-HJ-NP-Z2-9]{4}$')
+            && booking.attendeeCount is int
+            && booking.attendeeCount >= 1
+            && booking.attendeeCount <= room.capacity
+            && booking.customer.keys().hasOnly(['name', 'phone', 'lineName'])
+            && booking.customer.name.size() >= 1
+            && booking.customer.name.size() <= 80
+            && booking.customer.phone.matches('^0[0-9]{8,9}$')
+            && booking.customer.lineName.size() <= 60
+            && booking.note.size() <= 300
+            && booking.totalPrice == room.price * (booking.endMinute - booking.startMinute) / 60
+            && booking.depositAmount == (booking.totalPrice + 1) / 2
+            && booking.blocksAvailability == true
+            && booking.needsOwnerDecision == false
+            && booking.revision == 1
+            && booking.lookupId
+              == hashing.sha256(space + '|' + booking.code + '|' + booking.customer.phone).toHexString().lower();
+        }
+
+        // วัน เวลาเปิดร้าน รอบเวลา ระยะเวลา และการจองล่วงหน้า
+        function timeIsValid(booking) {
+          let limit = limits();
+          let minutes = booking.endMinute - booking.startMinute;
+          let day = dayOf(booking.date);
+          let startMs = shopTimeMs(booking.date, booking.startMinute);
+          return booking.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+            && day.month() == int(booking.date[5:7])
+            && !(day.dayOfWeek() in closedWeekdays())
+            && !(booking.date in closedDates())
+            && booking.startMinute is int
+            && booking.startMinute >= limit.openMinute
+            && (booking.startMinute - limit.openMinute) % limit.slotMinutes == 0
+            && booking.endMinute is int
+            && booking.endMinute <= limit.closeMinute
+            && minutes >= limit.minDurationMinutes
+            && minutes <= limit.maxDurationMinutes
+            && (minutes - limit.minDurationMinutes) % limit.durationStepMinutes == 0
+            && booking.createdAt is int
+            && booking.updatedAt == booking.createdAt
+            && clockIsHonest(booking.createdAt)
+            && startMs > booking.createdAt
+            && startMs < booking.createdAt + (limit.maxAdvanceDays + 1) * 86400000;
+        }
+
+        // ลูกค้าส่งได้เฉพาะคำขอจากเว็บที่รอยืนยัน ส่วน LINE และหน้าร้านบันทึกโดยพนักงานซึ่งยืนยันพร้อมกันได้
+        function creatorIsValid(booking) {
+          return booking.ownerUid == ''
+            ? (isStaff() && booking.channel in ['line', 'walk_in'] && firstEventsAreValid(booking, staffActor()))
+            : (booking.ownerUid == request.auth.uid
+              && booking.channel == 'web'
+              && booking.status == 'pending'
+              && firstEventsAreValid(booking, {'kind': 'customer'}));
+        }
+
+        function firstEventsAreValid(booking, actor) {
+          return eventIsValid(booking.history[0], 'created', actor, booking.createdAt)
+            && (booking.status == 'pending'
+              ? (booking.history.size() == 1 && booking.depositReceived == false)
+              : (booking.status == 'confirmed'
+                && booking.history.size() == 2
+                && eventIsValid(booking.history[1], 'confirmed', actor, booking.createdAt)
+                && booking.depositReceived is bool));
+        }
+
+        function eventIsValid(event, type, actor, atMs) {
+          return event.keys().hasOnly(['at', 'actor', 'type', 'detail'])
+            && event.type == type
+            && event.actor == actor
+            && event.at == atMs
+            && event.detail is string
+            && event.detail.size() <= 400;
+        }
+
+        // การจองต้องกันช่องในตารางห้องว่าง จองรหัส และสร้างทางเข้าของการค้นหา ในการเขียนครั้งเดียวกัน
+        function slotIsClaimed(booking) {
+          let day = getAfter(roomDayPath(booking)).data;
+          return day.lastOp == 'claim'
+            && day.lastBid == bid
+            && getAfter(/databases/$(database)/documents/spaces/$(space)/codes/$(booking.code)).data.bid == bid
+            && getAfter(/databases/$(database)/documents/spaces/$(space)/lookups/$(booking.lookupId)).data.bid == bid;
+        }
+
+        // ---------- การเปลี่ยนสถานะ ----------
+
+        // ช่องที่แต่ละเหตุการณ์แก้ได้ นอกจากเลขฉบับ เวลา และประวัติ ช่องอื่น เช่น ราคาหรือชื่อผู้จอง แก้ไม่ได้
+        function fieldsChangedBy() {
+          return {
+            'confirmed': ['status', 'depositReceived'],
+            'checked_in': ['status'],
+            'cancelled': ['status', 'blocksAvailability'],
+            'no_show': ['status', 'blocksAvailability'],
+            'room_released': ['blocksAvailability'],
+            'escalated': ['needsOwnerDecision'],
+            'owner_decided': ['needsOwnerDecision']
+          };
+        }
+
+        function changeIsValid(before, after) {
+          let event = after.history[after.history.size() - 1];
+          return after.diff(before).affectedKeys()
+              .hasOnly(['revision', 'updatedAt', 'history', 'sAt'].concat(fieldsChangedBy()[event.type]))
+            && after.revision == before.revision + 1
+            && after.sAt == request.time
+            && after.updatedAt == event.at
+            && after.history == before.history.concat([event])
+            && after.history.size() <= 60
+            && event.at is int
+            && clockIsHonest(event.at)
+            && eventIsValid(event, event.type, event.actor.kind == 'customer' ? {'kind': 'customer'} : staffActor(), event.at)
+            && actorIsAllowed(event, before)
+            && transitionIsAllowed(event, before, after)
+            && (after.blocksAvailability == before.blocksAvailability || slotIsReleased(before));
+        }
+
+        // ลูกค้ายกเลิกรายการของตัวเองได้ก่อนเวลาเริ่ม นอกนั้นเป็นของพนักงาน และผลตัดสินเป็นของเจ้าของร้านเท่านั้น
+        function actorIsAllowed(event, before) {
+          return event.actor.kind == 'customer'
+            ? (event.type == 'cancelled'
+              && event.at < shopTimeMs(before.date, before.startMinute)
+              && (before.ownerUid == request.auth.uid || exists(grantPath(bid))))
+            : (isStaff() && (event.type != 'owner_decided' || event.actor.staffId == 'owner-nan'));
+        }
+
+        // ตารางเดียวกับ getStaffActionAvailability และ applyBookingAction ใน src/domain/bookingStatus.ts
+        function transitionIsAllowed(event, before, after) {
+          let limit = limits();
+          let startMs = shopTimeMs(before.date, before.startMinute);
+          let endMs = shopTimeMs(before.date, before.endMinute);
+          let isOpen = before.status in ['pending', 'confirmed'];
+          return (event.type == 'confirmed'
+              && before.status == 'pending'
+              && after.status == 'confirmed'
+              && after.depositReceived is bool
+              && event.at < endMs)
+            || (event.type == 'checked_in'
+              && before.status in ['confirmed', 'no_show']
+              && before.blocksAvailability
+              && after.status == 'checked_in'
+              && event.at >= startMs - limit.checkInOpensMinutesBefore * 60000
+              && event.at < endMs)
+            || (event.type == 'cancelled'
+              && isOpen
+              && after.status == 'cancelled'
+              && after.blocksAvailability == false)
+            || (event.type == 'no_show'
+              && before.status == 'confirmed'
+              && after.status == 'no_show'
+              && after.blocksAvailability is bool
+              && event.at >= startMs + limit.noShowGraceMinutes * 60000)
+            || (event.type == 'room_released'
+              && before.status == 'no_show'
+              && before.blocksAvailability
+              && after.blocksAvailability == false
+              && event.at < endMs)
+            || (event.type == 'escalated'
+              && isOpen
+              && before.needsOwnerDecision == false
+              && after.needsOwnerDecision == true)
+            || (event.type == 'owner_decided'
+              && before.needsOwnerDecision == true
+              && after.needsOwnerDecision == false);
+        }
+
+        // รายการที่เลิกกันห้องต้องคืนช่องในตารางห้องว่างในการเขียนครั้งเดียวกัน
+        function slotIsReleased(before) {
+          let day = getAfter(roomDayPath(before)).data;
+          return day.lastOp == 'release' && day.lastBid == bid;
+        }
+      }
+
+      // ---------- ตารางห้องว่าง ----------
+
+      match /roomDays/{dayId} {
+        // ไม่มีข้อมูลของผู้จอง ทุกคนจึงอ่านได้เพื่อดูห้องว่าง
+        allow read: if inKnownSpace();
+
+        allow create, update: if inKnownSpace()
+          && dayIsValid(request.resource.data)
+          && tableChangeIsValid(request.resource.data, resource == null ? [] : resource.data.taken);
+
+        function dayIsValid(day) {
+          return day.keys().hasOnly(['roomId', 'date', 'taken', 'lastOp', 'lastBid', 'sAt', 'expireAt'])
+            && day.roomId in rooms()
+            && dayId == day.roomId + '_' + day.date
+            && day.sAt == request.time
+            && expiryIsValid(day);
+        }
+
+        function tableChangeIsValid(day, before) {
+          return day.lastOp == 'claim'
+            ? addsFreeCells(day, before)
+            : (day.lastOp == 'release' ? returnsOwnCells(day, before) : isSampleTable(day, before));
+        }
+
+        // เพิ่มได้เฉพาะช่องที่ยังว่าง และต้องเป็นช่องของรายการจองที่สร้างในการเขียนครั้งเดียวกัน
+        // ฐานข้อมูลบันทึกทีละครั้งต่อเอกสาร คำขอสองรายการที่ขอช่องเดียวกันจึงสำเร็จได้รายการเดียว
+        function addsFreeCells(day, before) {
+          let booking = getAfter(bookingPath(day.lastBid)).data;
+          let cells = cellsOf(booking);
+          return booking.blocksAvailability == true
+            && booking.roomId == day.roomId
+            && booking.date == day.date
+            && !before.hasAny(cells)
+            && day.taken == before.concat(cells);
+        }
+
+        // เอาออกได้เฉพาะช่องของรายการที่เลิกกันห้องในการเขียนครั้งเดียวกัน
+        function returnsOwnCells(day, before) {
+          let booking = get(bookingPath(day.lastBid)).data;
+          return booking.blocksAvailability == true
+            && getAfter(bookingPath(day.lastBid)).data.blocksAvailability == false
+            && booking.roomId == day.roomId
+            && booking.date == day.date
+            && day.taken == before.removeAll(cellsOf(booking));
+        }
+
+        function isSampleTable(day, before) {
+          return isSandbox()
+            && day.lastOp == 'seed'
+            && day.lastBid == ''
+            && dayCells().hasAll(day.taken)
+            && day.taken.hasAll(before)
+            && day.taken.toSet().size() == day.taken.size();
+        }
+      }
+
+      // ---------- รหัสการจอง ----------
+
+      // สร้างได้ครั้งเดียวต่อรหัส รหัสจึงไม่ซ้ำ และไม่มีใครอ่านได้ จึงไล่ดูไม่ได้ว่ารหัสไหนมีอยู่จริง
+      match /codes/{code} {
+        allow create: if inKnownSpace()
+          && request.resource.data.keys().hasOnly(['bid', 'expireAt'])
+          && expiryIsValid(request.resource.data)
+          && getAfter(bookingPath(request.resource.data.bid)).data.code == code;
+      }
+
+      // ---------- ค้นหาด้วยรหัสการจองกับเบอร์โทร ----------
+
+      // ชื่อเอกสารคำนวณจากรหัสกับเบอร์โทร ผู้ที่เปิดเอกสารได้จึงรู้ทั้งสองอย่าง และขอรายชื่อเอกสารไม่ได้
+      match /lookups/{lookupId} {
+        allow get: if inKnownSpace();
+        allow create: if inKnownSpace()
+          && expiryIsValid(request.resource.data)
+          && ('seed' in request.resource.data
+            ? (isSandbox()
+              && request.resource.data.keys().hasOnly(['bid', 'seed', 'expireAt'])
+              && request.resource.data.bid is string)
+            : (request.resource.data.keys().hasOnly(['bid', 'expireAt'])
+              && getAfter(bookingPath(request.resource.data.bid)).data.lookupId == lookupId));
+      }
+
+      // สิทธิ์อ่านและยกเลิกรายการหนึ่ง ของเบราว์เซอร์ที่ค้นหาด้วยรหัสกับเบอร์โทรสำเร็จ
+      match /grants/{grantId} {
+        allow read: if signedIn() && resource.data.uid == request.auth.uid;
+        allow create, update: if inKnownSpace() && grantIsValid(request.resource.data);
+
+        function grantIsValid(grant) {
+          return grant.keys().hasOnly(['uid', 'bid', 'lookupId', 'sAt', 'expireAt'])
+            && grant.uid == request.auth.uid
+            && grantId == grant.uid + '_' + grant.bid
+            && get(/databases/$(database)/documents/spaces/$(space)/lookups/$(grant.lookupId)).data.bid == grant.bid
+            && grant.sAt == request.time
+            && expiryIsValid(grant);
+        }
+      }
+    }
+
+    // ---------- รุ่นของกติกา ----------
+
+    // ใช้ตรวจหลังขึ้นระบบว่ากติกาที่ทำงานอยู่ตรงกับไฟล์นี้ (scripts/postdeploy-check.mjs)
+    // ไม่มีเอกสารอยู่จริง: ถามด้วยเลขที่ตรงได้คำตอบ 404 ถามด้วยเลขอื่นได้ 403
+    match /rulesVersion/{version} {
+      allow get: if version == '69dc2c563b0e';
+    }
+  }
+}

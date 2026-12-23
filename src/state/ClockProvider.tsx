@@ -1,7 +1,7 @@
 import { type ReactNode, createContext, useContext, useEffect, useMemo, useState } from 'react';
 import type { ShopDateTime } from '../domain/types';
 import { toShopDateTime } from '../domain/time';
-import { useDemoState } from './demoControls';
+import { demoControls, useDemoState } from './demoControls';
 
 const ClockContext = createContext<ShopDateTime | null>(null);
 
@@ -13,11 +13,17 @@ const REFRESH_INTERVAL_MS = 15_000;
  */
 export function ClockProvider({ children }: { children: ReactNode }) {
   const { simulatedNow } = useDemoState();
-  const [realNowMs, setRealNowMs] = useState(() => Date.now());
+  const [realNowMs, setRealNowMs] = useState(demoControls.realNowMs);
 
   useEffect(() => {
-    const timer = window.setInterval(() => setRealNowMs(Date.now()), REFRESH_INTERVAL_MS);
-    return () => window.clearInterval(timer);
+    const refresh = () => setRealNowMs(demoControls.realNowMs());
+    const timer = window.setInterval(refresh, REFRESH_INTERVAL_MS);
+    // นาฬิกาของเครื่องถูกแก้ตามเวลาของ server หลังเปิดหน้า: อ่านเวลาใหม่ทันที
+    const unsubscribe = demoControls.subscribe(refresh);
+    return () => {
+      window.clearInterval(timer);
+      unsubscribe();
+    };
   }, []);
 
   const real = toShopDateTime(realNowMs);

@@ -283,7 +283,7 @@ html:has(.app--home) {
   @apply text-slate-300;
 }
 
-/* ---------- แถบเวลาจำลอง ---------- */
+/* ---------- แถบเวลาจำลองและโหมดทดลอง ---------- */
 
 .clock-notice {
   @apply border-b border-warn-200 bg-warn-50;

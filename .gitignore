@@ -16,3 +16,6 @@ test-output/
 
 # ไฟล์ชั่วคราวของ wrangler (CLI ของ Cloudflare) ตอนทดสอบหรือ deploy Worker จากเครื่อง
 .wrangler/
+
+# สร้างจาก firebase.json ด้วย scripts/emulator-config.mjs
+firebase.emulator.json
