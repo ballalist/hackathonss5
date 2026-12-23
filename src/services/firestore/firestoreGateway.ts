@@ -81,7 +81,9 @@ const STAFF_HISTORY_DAYS = 90;
 /** ตารางห้องว่างเริ่มอ่านจากเมื่อวาน (เผื่อเวลาของเครื่องคลาดข้ามวัน) */
 const AVAILABILITY_LOOKBACK_DAYS = 1;
 /** จำนวนครั้งที่บันทึกเมื่อกติกาของฐานข้อมูลไม่รับ (ดู commit) */
-const WRITE_ATTEMPTS = 3;
+const WRITE_ATTEMPTS = 5;
+/** ก่อนลองใหม่รอแบบสุ่มไม่เกินเท่านี้คูณจำนวนครั้งที่ลองไปแล้ว คำขอที่ชนกันจึงไม่กลับมาชนกันอีกพร้อมกัน */
+const RETRY_SPREAD_MS = 150;
 
 /**
  * นำการเปลี่ยนแปลงตั้งแต่ครั้งก่อนมาใส่ในชุดข้อมูล (ไม่ล้างทั้งชุด)
@@ -399,6 +401,7 @@ export class FirestoreBookingGateway implements BookingGateway {
         if (!isPermissionDenied(error)) throw toNetworkError(error);
         await this.requireOpenStaffSession(actor);
         if (attempt === WRITE_ATTEMPTS) throw new ApiError('not_allowed', DENIED_MESSAGE);
+        await delay(Math.random() * RETRY_SPREAD_MS * attempt);
       }
     }
   }

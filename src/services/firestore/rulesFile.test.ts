@@ -25,19 +25,20 @@ function quotedStrings(text: string): string[] {
   return [...text.matchAll(/'([^']*)'/g)].map((match) => match[1]);
 }
 
+/** ค่าใน map ที่ function ชื่อนี้คืน เช่น {'tab': 4, 'shift': 6} */
+function numbersByKey(name: string): Record<string, number> {
+  return Object.fromEntries([...bodyOf(name).matchAll(/'(\w+)': (\d+)/g)].map(([, key, value]) => [key, Number(value)]));
+}
+
 describe('ค่าคงที่ใน firestore.rules ตรงกับโค้ด', () => {
   it('ห้อง ความจุ และราคา', () => {
-    const inRules = [...bodyOf('rooms').matchAll(/'(\w+)': \{'capacity': (\d+), 'price': (\d+)\}/g)].map(
-      ([, id, capacity, price]) => ({ id, capacity: Number(capacity), pricePerHour: Number(price) }),
-    );
-    expect(inRules).toEqual(rooms.map(({ id, capacity, pricePerHour }) => ({ id, capacity, pricePerHour })));
+    expect(numbersByKey('roomCapacity')).toEqual(Object.fromEntries(rooms.map((room) => [room.id, room.capacity])));
+    expect(numbersByKey('roomPricePerHour')).toEqual(Object.fromEntries(rooms.map((room) => [room.id, room.pricePerHour])));
   });
 
   it('เวลาเปิดร้านและกติกาการจอง', () => {
-    const inRules = Object.fromEntries(
-      [...bodyOf('limits').matchAll(/'(\w+)': (\d+)/g)].map(([, key, value]) => [key, Number(value)]),
-    );
-    expect(inRules).toEqual({
+    const constants = [...rules.matchAll(/function (\w+)\(\) \{ return (\d+); \}/g)];
+    expect(Object.fromEntries(constants.map(([, name, value]) => [name, Number(value)]))).toEqual({
       openMinute: businessRules.openMinute,
       closeMinute: businessRules.closeMinute,
       slotMinutes: businessRules.slotMinutes,
@@ -70,8 +71,8 @@ describe('ค่าคงที่ใน firestore.rules ตรงกับโ�
       expected.push(formatTime(minute));
     }
     expect(quotedStrings(bodyOf('dayCells'))[0].split(' ')).toEqual(expected);
-    expect(rules).toContain(`(booking.startMinute - limit.openMinute) / ${cellMinutes}`);
-    expect(rules).toContain(`(booking.endMinute + limit.bufferMinutes - limit.openMinute) / ${cellMinutes}`);
+    expect(rules).toContain(`(booking.startMinute - openMinute()) / ${cellMinutes}`);
+    expect(rules).toContain(`(booking.endMinute + bufferMinutes() - openMinute()) / ${cellMinutes}`);
   });
 
   it('บัญชีพนักงานทุกบัญชี และเจ้าของร้านเท่านั้นที่บันทึกผลตัดสินได้', () => {

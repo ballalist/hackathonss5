@@ -1,6 +1,7 @@
 import { type Firestore, type Transaction, getDoc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import type { Booking } from '../../domain/types';
 import { toBookingDoc } from './bookingDoc';
+import { isPermissionDenied } from './errors';
 import { type SpaceRefs, expiryFields, spaceRefs } from './refs';
 import { type CellGrid, type RoomDay, cellsFor, isAnyTaken, parseRoomDay, roomDayId } from './roomDay';
 
@@ -35,9 +36,10 @@ function writeSampleBooking(
 export async function seedSandbox(context: SandboxContext, createSeed: () => Booking[]): Promise<void> {
   const { db, space, grid, nowMs } = context;
   const refs = spaceRefs(db, space);
-  if ((await getDoc(refs.marker)).exists()) return;
+  const isSeeded = async () => (await getDoc(refs.marker)).exists();
+  if (await isSeeded()) return;
 
-  await runTransaction(db, async (transaction) => {
+  const seed = runTransaction(db, async (transaction) => {
     if ((await transaction.get(refs.marker)).exists()) return;
     const expiry = expiryFields(space, nowMs);
     transaction.set(refs.marker, { sAt: serverTimestamp(), ...expiry });
@@ -54,6 +56,13 @@ export async function seedSandbox(context: SandboxContext, createSeed: () => Boo
       transaction.set(refs.roomDay(day.roomId, day.date), { ...day, ...SEEDED, sAt: serverTimestamp(), ...expiry });
     });
   });
+
+  try {
+    await seed;
+  } catch (error) {
+    // อีกแท็บใส่เสร็จก่อนพอดี: กติกาไม่ให้เขียนทับ คำขอนี้จึงถูกปฏิเสธ ทั้งที่ข้อมูลพร้อมใช้แล้ว
+    if (!isPermissionDenied(error) || !(await isSeeded())) throw error;
+  }
 }
 
 /** จำลองลูกค้าอีกรายที่ได้ห้องเดียวกันไปก่อนเสี้ยววินาที เพื่อทดสอบการกันจองซ้อนตอนบันทึก */
