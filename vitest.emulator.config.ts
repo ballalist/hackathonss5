@@ -2,7 +2,7 @@ import { defineConfig } from 'vitest/config';
 
 /**
  * ชุดทดสอบที่ต่อกับตัวจำลอง Cloud Firestore ซึ่งใช้ firestore.rules ของ repo
- * ต้องเปิดตัวจำลองไว้ก่อน (ต้องมี Java 21 ขึ้นไป) หรือให้ Firebase CLI เปิดปิดให้:
+ * ต้องเปิดตัวจำลองไว้ก่อน (ต้องมี Java 25 ขึ้นไป) หรือให้ Firebase CLI เปิดปิดให้:
  *   npx firebase-tools emulators:exec --only firestore --project demo-ss4-bond "npm run test:emulator"
  */
 export default defineConfig({
