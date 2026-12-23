@@ -53,9 +53,13 @@ export class TestRun {
     return this.whileExpecting(/status of 403/, body);
   }
 
-  /** ทำ body โดยรู้ว่าคำขอในช่วงนั้นจะส่งไม่ถึงหรือไม่ได้คำตอบ */
+  /**
+   * ทำ body โดยรู้ว่าคำขอในช่วงนั้นจะส่งไม่ถึงหรือไม่ได้คำตอบ
+   * เมื่อสายหลุด SDK ของ Firestore ลองโหลดภาพเปล่าจาก google.com ด้วย เพื่อจดใน log ของตัวเองว่าเป็นที่เน็ตหรือที่เซิร์ฟเวอร์
+   * CSP ของเว็บไม่อนุญาตที่อยู่นี้ เบราว์เซอร์จึงขึ้น error อีกแบบ (ไม่มีผลกับการบันทึกหรือการเชื่อมต่อใหม่)
+   */
   whileDisconnected(body) {
-    return this.whileExpecting(/net::ERR_/, body);
+    return this.whileExpecting(/net::ERR_|https:\/\/www\.google\.com\/images\/cleardot\.gif/, body);
   }
 
   async whileExpecting(errorPattern, body) {
