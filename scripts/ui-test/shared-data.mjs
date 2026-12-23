@@ -95,6 +95,8 @@ export async function runSharedDataScenario(run, { devices, siteUrl, sandbox }) 
     for (const secret of [BOOKER.name, BOOKER.phone, run.bookingCode]) {
       assert(!visible.includes(secret), `เครื่องอื่นเห็นข้อมูลของผู้จอง: ${secret}`);
     }
+    // ห้องที่ไม่ว่างย้ายไปอยู่ท้ายรายการ เลื่อนไปหาก่อนเก็บภาพ
+    await other.$eval(roomCard(ROOM.id), (card) => card.scrollIntoView({ block: 'center', behavior: 'instant' }));
     await run.capture('shared-other-customer', { page: other });
   });
 
