@@ -146,7 +146,7 @@ export function openShop(uid: string, options: ShopOptions = {}): Shop {
 }
 
 /** รอจนเงื่อนไขเป็นจริงทุกครั้งที่หน้าจอได้ข้อมูลใหม่ */
-export function until(shop: Shop, condition: () => boolean, what: string, timeoutMs = 10_000): Promise<void> {
+export function until(shop: Shop, condition: () => boolean, what: string, timeoutMs = 30_000): Promise<void> {
   if (condition()) return Promise.resolve();
   return new Promise((resolve, reject) => {
     const finish = (error?: Error) => {

@@ -29,7 +29,7 @@ type Call = ReturnType<Channel['createCall']>;
 type CreateCall = (this: Channel, ...args: Parameters<Channel['createCall']>) => Call;
 
 /** SDK บนเว็บเลิกรอคำขอที่เงียบไปหลัง 15 วินาที ที่นี่ย่อให้ชุดทดสอบไม่ต้องรอนาน */
-export const NO_ANSWER_MS = 2_500;
+export const NO_ANSWER_MS = 5_000;
 
 const COMMIT = '/google.firestore.v1.Firestore/Commit';
 const BATCH_GET = '/google.firestore.v1.Firestore/BatchGetDocuments';

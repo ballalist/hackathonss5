@@ -27,7 +27,7 @@ const CUSTOMER: Actor = { kind: 'customer' };
 const MORNING: Actor = { kind: 'staff', staffId: 'staff-morning' };
 const CONFIRM: BookingAction = { type: 'confirm', depositReceived: true, note: '' };
 /** รอผลการบันทึกสั้นกว่าเว็บจริง แต่ยาวพอให้ตัวจำลองบนเครื่องที่ช้าทำงานทัน และสั้นกว่าเวลาที่ SDK เลิกรอเอง */
-const IMPATIENT = { saveTimeoutMs: 2_000 };
+const IMPATIENT = { saveTimeoutMs: 4_000 };
 
 beforeEach(clearDatabase);
 afterEach(async () => {

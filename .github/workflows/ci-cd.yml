@@ -21,10 +21,13 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  # รุ่นของ Firebase CLI ที่ใช้ทั้งกับตัวจำลองและขั้นขึ้นระบบ
+  # รุ่นของ Firebase CLI ที่ใช้ขึ้นระบบ
   FIREBASE_TOOLS_VERSION: 16.0.1
-  # Firebase CLI รุ่น 16 ไม่เปิดตัวจำลองให้ถ้า Java ต่ำกว่า 25 เปลี่ยนรุ่นของ CLI แล้วให้ดูค่านี้ด้วย
-  JAVA_VERSION: 25
+  # รุ่นของ Firebase CLI ที่ใช้เปิดตัวจำลอง: รุ่นสุดท้ายที่มากับตัวจำลอง Firestore 1.21.0
+  # ตั้งแต่ 1.22.0 คำขอที่เขียนเอกสารเดียวกันพร้อมกันอาจค้างแล้วถูกยกเลิก ซึ่งชุดทดสอบจองพร้อมกันทำแบบนั้นพอดี
+  # (https://github.com/firebase/firebase-tools/issues/11160) เปลี่ยนรุ่นแล้วให้ดูรุ่นของ Java ด้วย: CLI 16 ต้องใช้ 25 ขึ้นไป
+  EMULATOR_TOOLS_VERSION: 15.24.0
+  JAVA_VERSION: 21
   # โปรเจกต์ตัวอย่างของตัวจำลอง (ชื่อขึ้นต้นด้วย demo-) จึงไม่ต้องเข้าสู่ระบบและไม่แตะโปรเจกต์จริง
   EMULATOR_PROJECT: demo-ss4-bond
 
@@ -52,7 +55,7 @@ jobs:
       - name: รันชุดทดสอบฐานข้อมูลโดยใช้ firestore.rules ของ repo
         run: |
           set -o pipefail
-          npx --yes "firebase-tools@${FIREBASE_TOOLS_VERSION}" emulators:exec --only firestore \
+          npx --yes "firebase-tools@${EMULATOR_TOOLS_VERSION}" emulators:exec --only firestore \
             --project "$EMULATOR_PROJECT" "npm run test:emulator" 2>&1 | tee "$RUNNER_TEMP/database-tests.log"
 
       - name: แสดงผลในหน้าสรุปของ run
@@ -104,7 +107,7 @@ jobs:
       - name: เปิดตัวจำลองของ Firebase (Hosting, Authentication และ Firestore) ด้วยค่าของเว็บจริง
         run: |
           node scripts/emulator-config.mjs
-          nohup npx --yes "firebase-tools@${FIREBASE_TOOLS_VERSION}" emulators:start \
+          nohup npx --yes "firebase-tools@${EMULATOR_TOOLS_VERSION}" emulators:start \
             --config firebase.emulator.json --only hosting,auth,firestore \
             --project "$EMULATOR_PROJECT" > "$RUNNER_TEMP/emulators.log" 2>&1 &
 
