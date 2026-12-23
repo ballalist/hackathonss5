@@ -140,7 +140,7 @@ flowchart LR
    node scripts/database-check.mjs --project debondspace
    ```
 
-4. **ตั้งวันหมดอายุของข้อมูลทดลอง** (นโยบาย TTL) ให้ช่อง `expireAt` ของ 7 collection group: `bookings`, `roomDays`, `codes`, `lookups`, `grants`, `spaces` และ `staffSessions` รายการเดียวกับใน [`firestore.indexes.json`](../firestore.indexes.json) ข้อมูลจริงของร้านไม่มีช่องนี้จึงไม่ถูกลบ ใน console เลือกได้เฉพาะ collection group ที่มีเอกสารอยู่แล้ว ถ้ายังไม่มีให้เลือก ให้เปิดโหมดทดลองหนึ่งครั้ง (สำหรับ `staffSessions` ให้เข้าสู่ระบบพนักงานหนึ่งครั้ง) แล้วกลับมาตั้ง
+4. **ตั้งวันหมดอายุของข้อมูลทดลอง** (นโยบาย TTL) ให้ช่อง `expireAt` ของ 7 collection group: `bookings`, `roomDays`, `codes`, `lookups`, `grants`, `spaces` และ `staffSessions` รายการเดียวกับใน [`firestore.indexes.json`](../firestore.indexes.json) ข้อมูลจริงของร้านไม่มีช่องนี้จึงไม่ถูกลบ ใน console เลือกได้เฉพาะ collection group ที่มีเอกสารอยู่แล้ว ถ้ายังไม่มีให้เลือก ให้เปิดโหมดทดลองหนึ่งครั้ง (สำหรับ `staffSessions` ให้เข้าสู่ระบบพนักงานค้างไว้ระหว่างตั้ง เพราะเว็บลบเอกสารนี้เมื่อออกจากระบบ) แล้วกลับมาตั้ง
 5. ตั้ง `APP_DATABASE=firestore` ตอน build (CI ตั้งให้แล้ว) แล้วขึ้นเว็บตาม[คู่มือขึ้นระบบ](deployment.md)
 
 ข้อ 3 และ 4 ทำด้วยคำสั่งเดียวได้ เมื่อเข้าสู่ระบบ Firebase CLI ด้วยบัญชีเจ้าของโปรเจกต์แล้ว
