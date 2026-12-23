@@ -201,13 +201,16 @@ export class FirestoreBookingGateway implements BookingGateway {
     authorizeCreate(input, actor, confirmImmediately, this.options);
 
     const { space, refs } = this;
-    const saving = this.resumeSaving([space, actor, input, createOptions], () => refs.newBooking().id);
-    const { bid } = saving;
-    const arrived = this.own.get(bid) ?? this.staffAll.get(bid);
+    const resume = () => this.resumeSaving([space, actor, input, createOptions], () => refs.newBooking().id);
+    let saving = resume();
+    const arrived = this.own.get(saving.bid) ?? this.staffAll.get(saving.bid);
     if (arrived) {
       this.unanswered.delete(saving.request);
-      return arrived;
+      if (arrived.blocksAvailability) return arrived;
+      // รายการนั้นมาถึงหน้าจอแล้วและถูกยกเลิกไปแล้ว ผู้ใช้จึงกำลังจองใหม่ ไม่ได้กดส่งคำขอเดิมซ้ำ
+      saving = resume();
     }
+    const { bid } = saving;
 
     // ตรวจด้วยกติกาชุดเดียวกับหน้าจอ กับข้อมูลล่าสุดที่มี เพื่อให้ได้ข้อความที่บอกวิธีแก้
     const rejectIfInvalid = () => {

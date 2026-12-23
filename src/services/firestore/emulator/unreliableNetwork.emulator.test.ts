@@ -179,6 +179,19 @@ describe('การเชื่อมต่อขาดนานจนต้อ�
     expect(await storedBookings()).toHaveLength(1);
   });
 
+  it('รู้ผลทีหลังแล้วยกเลิก: จองช่วงเดิมด้วยข้อมูลเดิมได้รายการใหม่ ไม่ใช่รายการที่ยกเลิกไป', async () => {
+    const shop = await openReadyShop('customer-a', IMPATIENT);
+    const code = await createWithoutAnswer(shop);
+    await enableNetwork(shop.db);
+    await until(shop, () => shop.find(code) !== undefined, 'รายการที่ยังไม่รู้ผลมาถึงหน้าจอ');
+    await shop.gateway.applyAction(code, { type: 'cancel', reason: '' }, 1, CUSTOMER);
+
+    const again = await shop.gateway.createBooking(bookingRequest(), CUSTOMER);
+    expect(again.status).toBe('pending');
+    expect(again.id).not.toBe(code);
+    expect(await storedBookings()).toHaveLength(2);
+  });
+
   it('คำขอเงียบหาย: แจ้งผู้ใช้โดยไม่รอจน SDK เลิกรอ และกดส่งอีกครั้งได้รายการเดียว', async () => {
     const shop = await openReadyShop('customer-a', IMPATIENT);
     void breakNextCommits('no-answer');
