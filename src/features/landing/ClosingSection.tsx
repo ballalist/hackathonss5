@@ -9,10 +9,11 @@ const CLOSING_PHOTO_SIZES = '(min-width: 768px) 100vw, 200vw';
 /**
  * แถบปิดท้าย: ปุ่มจองห้องอีกครั้งสำหรับคนที่อ่านมาจนจบหน้า
  * ใช้ภาพห้องประชุมเป็นพื้นหลังแบบเดียวกับส่วนแรก ข้อความอยู่บนแผ่นกระจกเช่นกัน
+ * สูงเต็มหนึ่งจอ และเป็นจุดหยุดสุดท้ายของการสแนปก่อนถึงท้ายหน้า
  */
 function BookingCallout() {
   return (
-    <section className="landing-closing" aria-labelledby="home-closing-title">
+    <section className="landing-closing" data-landing-panel="closing" aria-labelledby="home-closing-title">
       <div className="landing-container landing-closing__layout">
         <div className="landing-glass landing-closing__card">
           <div className="min-w-0">
@@ -43,38 +44,43 @@ function BookingCallout() {
   );
 }
 
-/** หมายเหตุของต้นแบบและเครดิตภาพ: บอกตรง ๆ ว่าข้อมูลไหนยังไม่ใช่ของจริง */
+/**
+ * หมายเหตุของต้นแบบและเครดิตภาพ: บอกตรง ๆ ว่าข้อมูลไหนยังไม่ใช่ของจริง
+ * พื้นสีเข้มต่อจากแถบปิดท้าย หน้าแรกจึงเป็นโทนเดียวกันตั้งแต่ต้นจนถึงส่วนท้ายของเว็บ
+ */
 function PrototypeNote() {
   return (
-    <section className="landing-container py-8 text-sm text-ink-soft" aria-labelledby="home-note-title">
-      <h2 id="home-note-title" className="text-base font-semibold text-ink">
-        เกี่ยวกับข้อมูลบนหน้านี้
-      </h2>
-      <p className="mt-1 max-w-[80ch]">
-        หน้านี้เป็นส่วนหนึ่งของต้นแบบ จำนวนห้อง ราคา เวลาเปิดปิด และเงื่อนไขการจองเป็นสมมติฐานที่ยังรอร้านยืนยัน
-        {shop.isSample && ' ที่ตั้งเป็นข้อมูลตัวอย่าง'} และภาพทั้งหมดเป็นภาพประกอบ ไม่ใช่ภาพสถานที่จริง
-        ดูว่าข้อไหนร้านยืนยันแล้วและข้อไหนเป็นสมมติฐานได้ที่หน้า<a href="#rules">กติกา</a>
-      </p>
-      <details className="mt-3">
-        {/* คง display เดิมของ summary ไว้ เพื่อให้มีลูกศรบอกว่ากดเปิดได้ ความสูงสำหรับนิ้วแตะได้จากระยะบนล่าง */}
-        <summary className="cursor-pointer rounded py-2.5 font-semibold text-ink">
-          เครดิตภาพ ({PHOTO_NAMES.length} ภาพจาก Pixabay)
-        </summary>
-        <ul className="plain-list mt-1 flex flex-col gap-1">
-          {PHOTO_NAMES.map((name) => {
-            const photo = PHOTOS[name];
-            return (
-              <li key={name}>
-                <a href={photo.sourceUrl} target="_blank" rel="noopener noreferrer">
-                  {photo.description}
-                  <span className="visually-hidden"> (เปิดหน้าของภาพบน Pixabay ในแท็บใหม่)</span>
-                </a>{' '}
-                ภาพโดย {photo.author}
-              </li>
-            );
-          })}
-        </ul>
-      </details>
+    <section className="landing-note" aria-labelledby="home-note-title">
+      <div className="landing-container py-8 text-sm">
+        <h2 id="home-note-title" className="text-base font-semibold text-white">
+          เกี่ยวกับข้อมูลบนหน้านี้
+        </h2>
+        <p className="mt-1 max-w-[80ch]">
+          หน้านี้เป็นส่วนหนึ่งของต้นแบบ จำนวนห้อง ราคา เวลาเปิดปิด และเงื่อนไขการจองเป็นสมมติฐานที่ยังรอร้านยืนยัน
+          {shop.isSample && ' ที่ตั้งเป็นข้อมูลตัวอย่าง'} และภาพทั้งหมดเป็นภาพประกอบ ไม่ใช่ภาพสถานที่จริง
+          ดูว่าข้อไหนร้านยืนยันแล้วและข้อไหนเป็นสมมติฐานได้ที่หน้า<a href="#rules">กติกา</a>
+        </p>
+        <details className="mt-3">
+          {/* คง display เดิมของ summary ไว้ เพื่อให้มีลูกศรบอกว่ากดเปิดได้ ความสูงสำหรับนิ้วแตะได้จากระยะบนล่าง */}
+          <summary className="cursor-pointer rounded py-2.5 font-semibold text-white">
+            เครดิตภาพ ({PHOTO_NAMES.length} ภาพจาก Pixabay)
+          </summary>
+          <ul className="plain-list mt-1 flex flex-col gap-1">
+            {PHOTO_NAMES.map((name) => {
+              const photo = PHOTOS[name];
+              return (
+                <li key={name}>
+                  <a href={photo.sourceUrl} target="_blank" rel="noopener noreferrer">
+                    {photo.description}
+                    <span className="visually-hidden"> (เปิดหน้าของภาพบน Pixabay ในแท็บใหม่)</span>
+                  </a>{' '}
+                  ภาพโดย {photo.author}
+                </li>
+              );
+            })}
+          </ul>
+        </details>
+      </div>
     </section>
   );
 }

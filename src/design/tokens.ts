@@ -94,7 +94,21 @@ export function blend({ color, alpha }: ColorLayer, background: string): string 
 }
 
 /**
- * แผ่นกระจกฝ้าบนภาพพื้นหลังของหน้าแรก (ส่วนแรกและแถบปิดท้าย)
+ * สีที่ได้เมื่อเบราว์เซอร์เร่งความสดของสีพื้นหลังด้วย backdrop-filter: saturate(amount)
+ * ใช้เมทริกซ์ตามข้อกำหนด Filter Effects ของ W3C (คำนวณใน sRGB และตัดค่าที่เกินช่วง)
+ */
+export function saturate(hex: string, amount: number): string {
+  const [red, green, blue] = channelsOf(hex);
+  const luma = 0.213 * red + 0.715 * green + 0.072 * blue;
+  const boosted = [red, green, blue].map((channel) => {
+    const value = Math.round(luma + (channel - luma) * amount);
+    return Math.min(255, Math.max(0, value));
+  });
+  return `#${boosted.map((channel) => channel.toString(16).padStart(2, '0')).join('').toUpperCase()}`;
+}
+
+/**
+ * แผ่นกระจกรมควันบนภาพถ่าย: ส่วนแรกและแถบปิดท้ายของหน้าแรก แถบนำทางที่ลอยอยู่เหนือเนื้อหา และป้ายบนภาพ
  *
  * ภาพพื้นหลังมีทั้งส่วนที่สว่างและมืด และยังเคลื่อนไหว ข้อความจึงไม่วางบนภาพตรง ๆ
  * ทุกข้อความอยู่บนแผ่นกระจกที่มีชั้นสีเข้ม (tint) ซึ่งทึบพอให้อ่านได้แม้ภาพข้างหลังจะขาวล้วน
@@ -110,10 +124,61 @@ export const glass = {
   line: { color: WHITE, alpha: 0.2 },
   /** แสงที่กวาดผ่านปุ่มจองของส่วนแรก */
   sheen: { color: WHITE, alpha: 0.08 },
+  /** แสงสะท้อนที่มุมบนซ้ายของแผ่นกระจก (ค่าสูงสุดของการไล่สี) */
+  reflection: { color: WHITE, alpha: 0.08 },
 } satisfies Record<string, ColorLayer>;
 
-/** พื้นที่สว่างที่สุดที่เป็นไปได้ใต้ข้อความบนแผ่นกระจก: ภาพข้างหลังขาวล้วน */
-const glassOverWhite = blend(glass.tint, WHITE);
+/** พื้นที่สว่างที่สุดที่เป็นไปได้ใต้ข้อความบนแผ่นกระจก: ภาพข้างหลังขาวล้วน และข้อความอยู่ตรงแสงสะท้อนพอดี */
+const glassOverWhite = blend(glass.reflection, blend(glass.tint, WHITE));
+
+/**
+ * พื้นหลังของช่วงกลางหน้าแรก (ห้อง ขั้นตอน บรรยากาศ ที่ตั้ง): พื้นสีกรมท่าเข้มกับดวงแสงสามดวงที่เราวาดเอง
+ *
+ * ต่างจากภาพถ่ายตรงที่เรารู้ว่าพื้นหลังนี้สว่างได้มากที่สุดแค่ไหน: ทุกชั้นซ้อนกันที่จุดสว่างสุดของแต่ละชั้นพอดี (auroraPeak)
+ * แผ่นกระจกบนพื้นหลังนี้ (frost) จึงโปร่งกว่าแผ่นกระจกบนภาพถ่ายได้ โดยข้อความยังอ่านได้ในกรณีแย่ที่สุดนั้น
+ * ค่า alpha ของดวงแสงคือความทึบที่ใจกลางดวง (ขอบดวงจางจนโปร่งใส)
+ */
+export const aurora = {
+  base: colors.slate[950],
+  sky: { color: colors.sky[400], alpha: 0.46 },
+  emerald: { color: colors.emerald[400], alpha: 0.4 },
+  violet: { color: colors.violet[400], alpha: 0.42 },
+  /** จุดของลายตาราง */
+  dot: { color: WHITE, alpha: 0.07 },
+  /** เม็ดเกรนละเอียด ช่วยไม่ให้การไล่สีเข้มเห็นเป็นแถบ */
+  grain: { color: WHITE, alpha: 0.04 },
+  /** เงาเข้มใต้หัวข้อของแต่ละส่วน ซึ่งวางบนพื้นหลังโดยตรง ไม่ได้อยู่บนแผ่นกระจก */
+  scrim: { color: colors.slate[950], alpha: 0.6 },
+} as const;
+
+/** สีที่สว่างที่สุดที่พื้นหลังแสงสีแสดงได้ (ชุดทดสอบหน้าจอใช้สีนี้แทนพื้นหลังตอนวัดกรณีแย่ที่สุด) */
+export const auroraPeak = [aurora.sky, aurora.emerald, aurora.violet, aurora.dot, aurora.grain].reduce(
+  (under, layer) => blend(layer, under),
+  aurora.base as string,
+);
+
+/** ความสดของสีที่แผ่นกระจกเร่งให้พื้นหลัง (backdrop-filter: saturate) ต้องตรงกับค่าใน landing.css */
+export const FROST_SATURATION = 1.5;
+
+/** แผ่นกระจกฝ้าบนพื้นหลังแสงสี: การ์ดห้อง ขั้นตอน จุดเด่น กรอบภาพ และการ์ดที่ตั้ง */
+export const frost = {
+  /** ชั้นสีเข้มของแผ่น โปร่งกว่า glass.tint เพราะพื้นหลังสว่างได้จำกัด */
+  tint: { color: colors.slate[950], alpha: 0.52 },
+  /** แสงสะท้อนที่มุมบนซ้ายของแผ่น (ค่าสูงสุดของการไล่สี) */
+  sheen: { color: WHITE, alpha: 0.07 },
+  /** พื้นของป้าย ปุ่มรอง และวงไอคอนที่วางซ้อนบนแผ่นอีกชั้น */
+  fill: { color: WHITE, alpha: 0.09 },
+  fillHover: { color: WHITE, alpha: 0.14 },
+  /** เส้นขอบของแผ่น (ของตกแต่ง) */
+  line: { color: WHITE, alpha: 0.16 },
+  /** แสงที่ตามตัวชี้บนการ์ดห้อง (ค่าสูงสุดที่ใจกลางแสง) */
+  spotlight: { color: colors.sky[400], alpha: 0.05 },
+} satisfies Record<string, ColorLayer>;
+
+/** พื้นที่สว่างที่สุดใต้หัวข้อของส่วน: พื้นหลังสว่างสุดใต้เงาเข้ม */
+const headOverPeak = blend(aurora.scrim, auroraPeak);
+/** พื้นที่สว่างที่สุดใต้ข้อความบนแผ่นกระจกฝ้า: พื้นหลังสว่างสุดที่ถูกเร่งความสด ใต้ชั้นสีเข้มและแสงสะท้อน */
+const frostOverPeak = blend(frost.sheen, blend(frost.tint, saturate(auroraPeak, FROST_SATURATION)));
 
 export interface ColorPair {
   name: string;
@@ -151,14 +216,23 @@ export const textPairs: ColorPair[] = [
   { name: 'คำว่าปิดบนวันที่ร้านปิด', foreground: palette.danger[700], background: palette.neutral[100] },
   { name: 'ปุ่มห้อง (keycap) และการแจ้งผล', foreground: WHITE, background: palette.neutral[900] },
   { name: 'จำนวนงานบนเมนู', foreground: palette.neutral[900], background: palette.warn[300] },
-  { name: 'ป้ายภาพประกอบและปุ่มหยุดภาพเคลื่อนไหว', foreground: WHITE, background: palette.neutral[900] },
   { name: 'หัวข้อบนแผ่นกระจก (ภาพข้างหลังขาวล้วน)', foreground: WHITE, background: glassOverWhite },
   { name: 'ข้อความรองบนแผ่นกระจก', foreground: palette.neutral[200], background: glassOverWhite },
   { name: 'คำเน้นไล่สีบนแผ่นกระจก ช่วงสีฟ้า', foreground: palette.primary[200], background: glassOverWhite },
   { name: 'คำเน้นไล่สีบนแผ่นกระจก ช่วงสีเขียว', foreground: palette.cta[200], background: glassOverWhite },
   { name: 'ป้ายและปุ่มรองบนแผ่นกระจก', foreground: WHITE, background: blend(glass.fill, glassOverWhite) },
-  { name: 'ปุ่มรองบนแผ่นกระจกตอนชี้', foreground: WHITE, background: blend(glass.fillHover, glassOverWhite) },
+  { name: 'ปุ่มรองตอนชี้และเมนูที่เลือกอยู่บนแผ่นกระจก', foreground: WHITE, background: blend(glass.fillHover, glassOverWhite) },
   { name: 'ปุ่มจองขณะแสงกวาดผ่าน', foreground: WHITE, background: blend(glass.sheen, palette.cta[700]) },
+  { name: 'หัวข้อของส่วนบนพื้นหลังแสงสี (พื้นหลังสว่างสุด)', foreground: WHITE, background: headOverPeak },
+  { name: 'คำอธิบายของส่วนบนพื้นหลังแสงสี', foreground: palette.neutral[200], background: headOverPeak },
+  { name: 'คำกำกับของส่วนบนพื้นหลังแสงสี', foreground: palette.primary[300], background: headOverPeak },
+  { name: 'หัวข้อบนแผ่นกระจกฝ้า (พื้นหลังสว่างสุด)', foreground: WHITE, background: frostOverPeak },
+  { name: 'ข้อความรองบนแผ่นกระจกฝ้า', foreground: palette.neutral[200], background: frostOverPeak },
+  { name: 'ลิงก์และตัวเลขเน้นบนแผ่นกระจกฝ้า', foreground: palette.primary[200], background: frostOverPeak },
+  { name: 'ป้ายอุปกรณ์บนแผ่นกระจกฝ้า', foreground: palette.neutral[100], background: blend(frost.fill, frostOverPeak) },
+  { name: 'ปุ่มรองบนแผ่นกระจกฝ้า', foreground: WHITE, background: blend(frost.fill, frostOverPeak) },
+  { name: 'ปุ่มรองตอนชี้และปุ่มห้อง (keycap) บนแผ่นกระจกฝ้า', foreground: WHITE, background: blend(frost.fillHover, frostOverPeak) },
+  { name: 'ข้อความรองบนการ์ดห้องขณะแสงตามตัวชี้', foreground: palette.neutral[200], background: blend(frost.spotlight, frostOverPeak) },
 ];
 
 /** คู่สีของขอบและกรอบโฟกัส ต้องได้อย่างน้อย 3:1 (WCAG 1.4.11) */
@@ -169,4 +243,9 @@ export const nonTextPairs: ColorPair[] = [
   { name: 'กรอบโฟกัสบนพื้นหน้า', foreground: palette.primary[600], background: surface.canvas },
   { name: 'กรอบโฟกัสสีขาวบนแผ่นกระจก', foreground: WHITE, background: glassOverWhite },
   { name: 'ไอคอนสีเขียวบนป้ายของแผ่นกระจก', foreground: palette.cta[300], background: blend(glass.fill, glassOverWhite) },
+  { name: 'กรอบโฟกัสสีขาวบนพื้นหลังแสงสี', foreground: WHITE, background: auroraPeak },
+  { name: 'กรอบโฟกัสสีขาวบนแผ่นกระจกฝ้า', foreground: WHITE, background: frostOverPeak },
+  { name: 'ไอคอนสีฟ้าในวงไอคอนของแผ่นกระจกฝ้า', foreground: palette.primary[300], background: blend(frost.fill, frostOverPeak) },
+  { name: 'ไอคอนสีเขียวในวงไอคอนของแผ่นกระจกฝ้า', foreground: palette.cta[300], background: blend(frost.fill, frostOverPeak) },
+  { name: 'แถบเลื่อนของหน้าแรก', foreground: palette.neutral[400], background: aurora.base },
 ];

@@ -46,7 +46,8 @@ function AppShell() {
   }, [route, title, section]);
 
   return (
-    <div className="app">
+    // หน้าแรกใช้โทนเข้มทั้งหน้า แถบบนและแถบเมนูล่างจึงเป็นแผ่นกระจกรมควันบนหน้านั้น (ดู shell.css)
+    <div className={cx('app', route === 'home' && 'app--home')}>
       <a
         className="skip-link"
         href="#main"

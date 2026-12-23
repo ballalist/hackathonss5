@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blend, glass, layerCss, nonTextPairs, textPairs } from './tokens';
+import { FROST_SATURATION, aurora, auroraPeak, blend, frost, glass, layerCss, nonTextPairs, saturate, textPairs } from './tokens';
 
 /** ความสว่างสัมพัทธ์ของสี sRGB ตามสูตรของ WCAG 2.x */
 function relativeLuminance(hex: string): number {
@@ -29,6 +29,40 @@ describe('ชั้นสีโปร่งแสงของแผ่นกร�
 
   it('เขียนชั้นสีเป็นค่าที่ CSS ใช้ได้', () => {
     expect(layerCss({ color: '#020617', alpha: 0.72 })).toBe('rgb(2 6 23 / 0.72)');
+  });
+});
+
+describe('การเร่งสีของแผ่นกระจกฝ้า (backdrop-filter: saturate)', () => {
+  it('ค่า 1 ไม่เปลี่ยนสี และสีเทาไม่เปลี่ยนไม่ว่าเร่งเท่าไร', () => {
+    expect(saturate('#648FB4', 1)).toBe('#648FB4');
+    expect(saturate('#808080', FROST_SATURATION)).toBe('#808080');
+  });
+
+  it('ค่า 0 ได้สีเทาที่สว่างเท่าเดิมตามน้ำหนักของแต่ละช่องสี', () => {
+    // 0.213 × 100 + 0.715 × 200 + 0.072 × 50 = 167.9
+    expect(saturate('#64C832', 0)).toBe('#A8A8A8');
+  });
+
+  it('เร่งสีแล้วช่องสีที่เด่นสว่างขึ้น ช่องที่ด้อยมืดลง และไม่มีช่องไหนเกินขอบเขตของสี', () => {
+    const [red, green, blue] = [1, 3, 5].map((at) => Number.parseInt(saturate('#648FB4', FROST_SATURATION).slice(at, at + 2), 16));
+    expect(red).toBeLessThan(0x64);
+    expect(blue).toBeGreaterThan(0xb4);
+    expect(green).toBeGreaterThan(red);
+    expect(saturate('#0000FF', 3)).toBe('#0000FF');
+  });
+});
+
+describe('พื้นหลังแสงสีของหน้าแรก', () => {
+  it('สีที่สว่างที่สุดสว่างกว่าดวงแสงดวงใดดวงหนึ่งบนพื้นเข้ม เพราะนับทุกดวงซ้อนกัน', () => {
+    for (const glow of [aurora.sky, aurora.emerald, aurora.violet]) {
+      expect(relativeLuminance(auroraPeak)).toBeGreaterThan(relativeLuminance(blend(glow, aurora.base)));
+    }
+  });
+
+  it('ข้อความสีขาวอ่านไม่ได้เมื่อวางบนพื้นหลังที่สว่างที่สุดโดยตรง จึงต้องมีเงาเข้มหรือแผ่นกระจกรองเสมอ', () => {
+    expect(contrastRatio('#FFFFFF', auroraPeak)).toBeLessThan(4.5);
+    expect(contrastRatio('#FFFFFF', blend(aurora.scrim, auroraPeak))).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio('#FFFFFF', blend(frost.tint, saturate(auroraPeak, FROST_SATURATION)))).toBeGreaterThanOrEqual(4.5);
   });
 });
 

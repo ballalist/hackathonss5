@@ -39,7 +39,7 @@ export function LocationSection() {
   const isOpenNow = isOpenAt(now, businessRules);
 
   return (
-    <section className="landing-section" aria-labelledby={sectionTitleId('location')}>
+    <section className="landing-panel" data-landing-panel="location" aria-labelledby={sectionTitleId('location')}>
       <div className="landing-container">
         <SectionHeader
           section="location"
@@ -52,10 +52,10 @@ export function LocationSection() {
               : 'ที่อยู่ เวลาทำการ และแผนที่สำหรับเดินทางมาร้าน'
           }
         />
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-          <div className="landing-reveal flex flex-col gap-5 rounded-lg border border-line bg-white p-4 shadow-card sm:p-6">
+        <div className="grid gap-4 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:gap-5">
+          <div className="landing-frost landing-reveal flex flex-col gap-4 rounded-xl p-4 sm:p-5">
             <InfoRow icon="mapPin" title="ที่อยู่">
-              <address className="not-italic text-ink-soft">
+              <address className="not-italic text-slate-200">
                 {shop.name}
                 {shop.addressLines.map((addressLine) => (
                   <span key={addressLine} className="block">
@@ -63,19 +63,19 @@ export function LocationSection() {
                   </span>
                 ))}
               </address>
-              <p className="mt-1 text-sm text-ink-soft">{shop.landmark}</p>
+              <p className="mt-1 text-sm text-slate-200">{shop.landmark}</p>
             </InfoRow>
             <InfoRow icon="clock" title="เวลาทำการ">
-              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-ink-soft">
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-slate-200">
                 <span className="nowrap">เปิด {openingHours.hours}</span>
                 <span className={isOpenNow ? 'flag flag--ok' : 'flag flag--muted'}>
                   {isOpenNow ? 'เปิดอยู่ตอนนี้' : 'ปิดอยู่ตอนนี้'}
                 </span>
               </p>
-              <p className="text-ink-soft">{openingHours.weeklyClosure}</p>
+              <p className="text-slate-200">{openingHours.weeklyClosure}</p>
               {openingHours.upcomingClosures.length > 0 && (
-                <div className="mt-1.5 text-sm text-ink-soft">
-                  <p className="font-medium text-ink">วันหยุดพิเศษ</p>
+                <div className="mt-1.5 text-sm text-slate-200">
+                  <p className="font-medium text-white">วันหยุดพิเศษ</p>
                   <ul>
                     {openingHours.upcomingClosures.map((closure) => (
                       <li key={closure}>{closure}</li>
@@ -85,13 +85,13 @@ export function LocationSection() {
               )}
             </InfoRow>
             <InfoRow icon="message" title="ติดต่อร้าน">
-              <p className="text-ink-soft">{shop.contact}</p>
+              <p className="text-slate-200">{shop.contact}</p>
             </InfoRow>
-            <div className="mt-auto flex flex-col gap-2.5 border-t border-line pt-5 xs:flex-row xs:flex-wrap">
+            <div className="mt-auto flex flex-col gap-2.5 border-t border-frost-line pt-4 xs:flex-row xs:flex-wrap">
               <MapLink href={mapPlaceUrl(shop)} icon="externalLink" className="btn btn--primary">
                 เปิดใน Google Maps
               </MapLink>
-              <MapLink href={mapDirectionsUrl(shop)} icon="navigation" className="btn btn--secondary">
+              <MapLink href={mapDirectionsUrl(shop)} icon="navigation" className="btn landing-btn-frost">
                 ขอเส้นทาง
               </MapLink>
             </div>

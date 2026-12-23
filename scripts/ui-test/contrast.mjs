@@ -1,5 +1,5 @@
 /**
- * วัดความต่างสีของข้อความที่อยู่เหนือภาพพื้นหลัง จากสิ่งที่เบราว์เซอร์วาดจริง
+ * วัดความต่างสีของข้อความที่อยู่เหนือภาพพื้นหลังหรือแผ่นกระจก จากสิ่งที่เบราว์เซอร์วาดจริง
  *
  * axe-core คำนวณความต่างสีจากค่าสีใน CSS จึงตรวจข้อความที่อยู่เหนือภาพถ่ายหรือแผ่นกระจกโปร่งแสงไม่ได้
  * (axe รายงานกรณีแบบนั้นว่า "ต้องตรวจเอง" ไม่นับเป็นผ่านหรือไม่ผ่าน) ไฟล์นี้จึงวัดจากภาพหน้าจอ:
@@ -10,17 +10,26 @@
  *
  * การอ่านภาพตรวจตัวเองทุกครั้ง: วางจุดสีอ้างอิงที่รู้ค่าไว้สองมุมของส่วนนั้น ถ้าอ่านสีกลับมาไม่ตรง
  * (ถอดไฟล์ภาพผิด หรือคำนวณตำแหน่งคลาด) การวัดจะหยุดด้วยข้อผิดพลาด ไม่รายงานตัวเลขที่เชื่อไม่ได้
+ * จุดภาพที่จุดสีอ้างอิงบังอยู่ (สองมุม มุมละ 8 × 8 px ดู SWATCH_PX) ไม่ถูกนับเป็นพื้นหลังของข้อความ
+ *
+ * กรณีแย่ที่สุด: ผู้เรียกส่ง CSS มาแทนสิ่งที่อยู่ข้างหลังด้วยสีที่ทำให้อ่านยากที่สุดได้ (extraCss)
+ * แผ่นกระจกยังถูกเบราว์เซอร์วาดจริงทั้งชั้นสี การเบลอ และการเร่งสี ผลที่ได้จึงเป็นของจริง ไม่ใช่ค่าที่คำนวณเอง
  */
 import { assert, freezeEndlessMotion, waitForMotionSettled } from './browser.mjs';
 import { decodePng } from './png.mjs';
 
 const MARK = 'data-ui-test-contrast';
-/** จุดสีอ้างอิง: มุมบนซ้ายและมุมล่างขวา มุมล่างขวาอยู่ท้ายไฟล์ภาพ จึงยืนยันว่าถอดไฟล์ถูกทั้งไฟล์ */
+/**
+ * จุดสีอ้างอิง: มุมบนซ้ายและมุมล่างขวาของกรอบที่วัด มุมล่างขวาอยู่ท้ายไฟล์ภาพ จึงยืนยันว่าถอดไฟล์ถูกทั้งไฟล์
+ * จุดสีตรึงกับจอ ไม่เป็นลูกของส่วนที่วัด จึงไม่ถูกมุมโค้งของการ์ดตัด
+ */
 const SWATCH_PX = 8;
 const SWATCHES = [
-  { corner: 'left:0;top:0', color: [255, 0, 128] },
-  { corner: 'right:0;bottom:0', color: [0, 160, 255] },
+  { corner: 'start', color: [255, 0, 128] },
+  { corner: 'end', color: [0, 160, 255] },
 ];
+/** สิ่งที่ลอยทับหน้า ซ่อนไว้ระหว่างวัด ยกเว้นชิ้นที่เป็นส่วนที่กำลังวัดเอง */
+const FLOATING = ['.app-header', '.app-nav', '.toast', '.landing-progress', '.landing-dock'];
 /** การลบรอยหยักที่ขอบอาจทำให้ค่าสีคลาดได้เล็กน้อย */
 const SWATCH_TOLERANCE = 2;
 
@@ -43,10 +52,16 @@ function toHex(color) {
 }
 
 /** ทำในหน้าเว็บ: เลื่อนส่วนนั้นมากลางจอ จดข้อความ แล้วซ่อนตัวอักษรและวางจุดสีอ้างอิง */
-async function prepareInPage({ selector, whiteBackdrop, mark, swatches, swatchPx }) {
+async function prepareInPage({ selector, whiteBackdrop, extraCss, keepScroll, floating, mark, swatches, swatchPx }) {
   const nextFrames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   const section = document.querySelector(selector);
-  section.scrollIntoView({ block: 'center', behavior: 'instant' });
+  if (!keepScroll) {
+    // จัดส่วนนั้นไว้กลางจอเอง ไม่ใช้ scrollIntoView: scroll-padding ของหน้า (ระยะเผื่อแถบที่ตรึงกับจอ)
+    // ทำให้ส่วนที่สูงเกือบเท่าจอถูกจัดให้ล้นขอบจอ ทั้งที่แถบเหล่านั้นถูกซ่อนระหว่างวัดอยู่แล้ว
+    const start = section.getBoundingClientRect();
+    const centered = window.scrollY + start.top - (window.innerHeight - start.height) / 2;
+    window.scrollTo({ top: Math.round(centered), behavior: 'instant' });
+  }
   // ชิ้นที่ขยับตามการเลื่อนเข้าที่ในเฟรมถัดไป จึงรอก่อนจดตำแหน่ง
   await nextFrames();
 
@@ -65,6 +80,9 @@ async function prepareInPage({ selector, whiteBackdrop, mark, swatches, swatchPx
     if (!content || !parent || parent.closest('.visually-hidden')) continue;
     const style = getComputedStyle(parent);
     if (style.visibility !== 'visible') continue;
+    // ข้อความสำหรับโปรแกรมอ่านหน้าจอ (sr-only ของ Tailwind) ถูกบีบเหลือกล่อง 1 px ไม่มีอะไรให้คนมองเห็น
+    const parentBox = parent.getBoundingClientRect();
+    if (parentBox.width <= 1 && parentBox.height <= 1) continue;
 
     const range = document.createRange();
     range.selectNodeContents(node);
@@ -87,21 +105,29 @@ async function prepareInPage({ selector, whiteBackdrop, mark, swatches, swatchPx
     });
   }
 
+  // ชิ้นที่ลอยทับหน้าถูกซ่อน เว้นแต่ชิ้นนั้นคือส่วนที่กำลังวัด ครอบส่วนนั้นอยู่ หรืออยู่ในส่วนนั้น
+  const hidden = floating.filter((floatingSelector) => {
+    const element = document.querySelector(floatingSelector);
+    return element !== null && !element.contains(section) && !section.contains(element);
+  });
   const style = document.createElement('style');
   style.setAttribute(mark, 'style');
   style.textContent = `
     ${selector}, ${selector} * { color: transparent !important; -webkit-text-fill-color: transparent !important; text-shadow: none !important; }
     ${selector} [${mark}="gradient"] { background-image: none !important; }
     ${selector} svg { visibility: hidden !important; }
-    .app-header, .app-nav, .toast, .landing-progress { visibility: hidden !important; }
+    ${hidden.length > 0 ? `${hidden.join(', ')} { visibility: hidden !important; }` : ''}
     ${whiteBackdrop ? `${selector} > figure { background: #fff !important; } ${selector} > figure > :not(figcaption) { visibility: hidden !important; }` : ''}
+    ${extraCss}
   `;
   document.head.append(style);
   for (const { corner, color } of swatches) {
     const swatch = document.createElement('div');
+    const left = corner === 'start' ? box.left : box.right - swatchPx;
+    const top = corner === 'start' ? box.top : box.bottom - swatchPx;
     swatch.setAttribute(mark, 'swatch');
-    swatch.style.cssText = `position:absolute;${corner};width:${swatchPx}px;height:${swatchPx}px;background:rgb(${color.join(',')});z-index:2147483647;pointer-events:none`;
-    section.append(swatch);
+    swatch.style.cssText = `position:fixed;left:${left}px;top:${top}px;width:${swatchPx}px;height:${swatchPx}px;background:rgb(${color.join(',')});z-index:2147483647;pointer-events:none`;
+    document.body.append(swatch);
   }
   await nextFrames();
   return {
@@ -142,8 +168,19 @@ function checkSwatches(image, scale, box) {
   });
 }
 
-/** ความต่างสีต่ำสุดของข้อความหนึ่งชิ้น เทียบสีตัวอักษรทุกสีกับทุกจุดของพื้นหลังที่อยู่ใต้ข้อความ */
-function worstContrast(image, scale, { colors, rects }) {
+/** จุดภาพนี้อยู่ใต้จุดสีอ้างอิงหรือไม่ (เผื่อขอบอีก 1 px สำหรับการลบรอยหยัก) */
+function isUnderSwatch(scale, box, column, row) {
+  const reach = (SWATCH_PX + 1) * scale;
+  const isAtStart = column < reach && row < reach;
+  const isAtEnd = column >= box.width * scale - reach && row >= box.height * scale - reach;
+  return isAtStart || isAtEnd;
+}
+
+/**
+ * ความต่างสีต่ำสุดของข้อความหนึ่งชิ้น เทียบสีตัวอักษรทุกสีกับทุกจุดของพื้นหลังที่อยู่ใต้ข้อความ
+ * ข้ามจุดที่จุดสีอ้างอิงบังอยู่ เพราะสีตรงนั้นไม่ใช่พื้นหลังของข้อความ (ข้อความที่ยาวถึงมุมของกรอบที่วัดจะทับจุดสีพอดี)
+ */
+function worstContrast(image, scale, box, { colors, rects }) {
   let brightest = { value: -1, color: [0, 0, 0] };
   let darkest = { value: 2, color: [0, 0, 0] };
   for (const rect of rects) {
@@ -153,6 +190,7 @@ function worstContrast(image, scale, { colors, rects }) {
     const bottom = Math.min(image.height, Math.ceil((rect.y + rect.height) * scale));
     for (let row = top; row < bottom; row += 1) {
       for (let column = left; column < right; column += 1) {
+        if (isUnderSwatch(scale, box, column, row)) continue;
         const index = (row * image.width + column) * image.channels;
         const color = [image.pixels[index], image.pixels[index + 1], image.pixels[index + 2]];
         const value = luminance(color);
@@ -177,10 +215,16 @@ function worstContrast(image, scale, { colors, rects }) {
  * วัดความต่างสีของข้อความทุกชิ้นในส่วนที่ระบุ คืนรายการเรียงจากค่าต่ำสุด
  * whiteBackdrop: แทนภาพพื้นหลังและชั้นตกแต่งทั้งหมดด้วยสีขาวล้วน เป็นกรณีที่อ่านยากที่สุดสำหรับข้อความสีอ่อน
  * motionProgress: จังหวะของภาพเคลื่อนไหวที่เล่นวนตอนวัด (0 = จุดเริ่มต้น ดู freezeEndlessMotion)
+ * extraCss: CSS ที่ใช้เฉพาะระหว่างวัด สำหรับแทนสิ่งที่อยู่ข้างหลังแผ่นกระจกด้วยสีที่ทำให้อ่านยากที่สุด
+ * keepScroll: ไม่เลื่อนหน้า ใช้กับแถบที่ตรึงอยู่กับจอ ซึ่งผู้เรียกจัดตำแหน่งของหน้าไว้แล้ว
  *
  * @returns {Promise<Array<{ text: string, ratio: number, color: string, background: string }>>}
  */
-export async function measureTextContrast(page, selector, { whiteBackdrop = false, motionProgress = 0 } = {}) {
+export async function measureTextContrast(
+  page,
+  selector,
+  { whiteBackdrop = false, motionProgress = 0, extraCss = '', keepScroll = false } = {},
+) {
   // เมาส์ค้างอยู่ตรงจุดที่กดครั้งล่าสุด ถ้าส่วนที่วัดเลื่อนมาอยู่ใต้เมาส์ ปุ่มจะเปลี่ยนเป็นสีตอนชี้กลางคัน
   // จึงย้ายเมาส์ไปมุมจอก่อน ผลที่วัดได้จึงเป็นของสภาพปกติเสมอ (สีตอนชี้ตรวจด้วยคู่สีใน src/design/tokens.ts)
   await page.mouse.move(0, 0);
@@ -191,7 +235,16 @@ export async function measureTextContrast(page, selector, { whiteBackdrop = fals
   let screenshot;
   let scrollYAfter;
   try {
-    box = await page.evaluate(prepareInPage, { selector, whiteBackdrop, mark: MARK, swatches: SWATCHES, swatchPx: SWATCH_PX });
+    box = await page.evaluate(prepareInPage, {
+      selector,
+      whiteBackdrop,
+      extraCss,
+      keepScroll,
+      floating: FLOATING,
+      mark: MARK,
+      swatches: SWATCHES,
+      swatchPx: SWATCH_PX,
+    });
     assert(box.fitsViewport, `${selector} สูงกว่าจอ จึงเก็บภาพทั้งส่วนในครั้งเดียวไม่ได้`);
     const section = await page.$(selector);
     // เก็บภาพจากสิ่งที่อยู่บนจอตอนนี้เท่านั้น: ไม่ให้ Puppeteer เลื่อนหน้าเอง และไม่ให้ Chrome จัดหน้าใหม่เพื่อเก็บภาพนอกจอ
@@ -216,6 +269,6 @@ export async function measureTextContrast(page, selector, { whiteBackdrop = fals
   assert(translucent.length === 0, `ตัวอักษรโปร่งแสง วัดความต่างสีจากภาพไม่ได้: ${translucent.join(', ')}`);
 
   return box.texts
-    .map((text) => ({ text: text.text, ...worstContrast(image, scale, text) }))
+    .map((text) => ({ text: text.text, ...worstContrast(image, scale, box, text) }))
     .sort((first, second) => first.ratio - second.ratio);
 }

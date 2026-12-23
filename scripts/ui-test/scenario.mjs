@@ -76,8 +76,16 @@ const HOME = {
   rooms: 'section[aria-labelledby="home-rooms-title"]',
   location: 'section[aria-labelledby="home-location-title"]',
   closing: 'section[aria-labelledby="home-closing-title"]',
+  /** ช่วงกลางของหน้าที่ใช้พื้นหลังแสงสี */
+  flow: '.landing-flow',
+  /** แถบทางลัดที่ลอยตามจอ */
+  dock: '.landing-dock__bar',
+  /** ส่วนของหน้าที่เป็นจุดหยุดของการสแนป: top, rooms, how, gallery, location, closing */
+  panel: (id) => `[data-landing-panel="${id}"]`,
   jumpLink: (section) => `a.landing-jump[href="#home/${section}"]`,
+  currentJumpLink: (section) => `a.landing-jump[href="#home/${section}"][aria-current="location"]`,
   title: (section) => `#home-${section}-title`,
+  mapGuard: '.landing-map__guard',
   roomCount: 4,
   photoCount: 10,
 };
@@ -91,6 +99,47 @@ const PHOTO_BACKDROP_SECTIONS = [
 const MIN_TEXT_CONTRAST = 4.5;
 /** จังหวะที่แสงเรืองรอบปุ่มจองสว่างที่สุด และส่องถึงปุ่มที่อยู่ข้างกัน (keyframes landing-halo ใน src/styles/landing-effects.css) */
 const HALO_PEAK = 0.6;
+
+/** แผ่นกระจกฝ้าและข้อความที่อยู่เหนือพื้นหลังแสงสีของช่วงกลางหน้า (ตัวแทนของแต่ละแบบ) */
+const AURORA_SURFACES = [
+  { label: 'หัวข้อของส่วน', selector: `${HOME.rooms} .landing-head` },
+  { label: 'การ์ดห้อง', selector: `${HOME.rooms} article` },
+  { label: 'กล่องปุ่มดูห้องว่าง', selector: '.landing-callout' },
+  { label: 'การ์ดขั้นตอน', selector: '.landing-steps' },
+  { label: 'ปุ่มรองบนพื้นหลัง', selector: '.landing-cta--frost' },
+  { label: 'การ์ดจุดเด่น', selector: '.landing-feature' },
+  { label: 'การ์ดที่ตั้ง', selector: `${HOME.location} .landing-frost` },
+  { label: 'ป้ายบนแผนที่', selector: '.landing-map__hint' },
+];
+
+/**
+ * พื้นหลังกรณีแย่ที่สุดของแผ่นกระจกแต่ละแบบ ใช้เฉพาะระหว่างวัดความต่างสี (ดู measureTextContrast)
+ * ข้อความบนกระจกเป็นสีอ่อนทั้งหมด กรณีแย่ที่สุดจึงเป็นตอนที่สิ่งที่อยู่ข้างหลังสว่างที่สุด
+ */
+const WORST_BACKDROP = {
+  /** พื้นหลังแสงสีทั้งผืนเป็นสีที่สว่างที่สุดที่มันแสดงได้ ภาพถ่ายและแผนที่เป็นสีขาว */
+  aurora: (peakColor) => `
+    .landing-backdrop { visibility: hidden !important; }
+    .landing-flow { background-color: ${peakColor} !important; }
+    figure.landing-photo, .landing-map { background: #fff !important; }
+    figure.landing-photo > :not(figcaption), .landing-map > :not(.landing-map__guard) { visibility: hidden !important; }
+  `,
+  /** แถบทางลัด: เนื้อหาที่เลื่อนผ่านข้างหลังมีภาพถ่าย จึงแทนทุกอย่างข้างหลังด้วยสีขาว */
+  dock: `
+    .app, .landing-flow { background-color: #fff !important; }
+    .landing-hero, .landing-flow > :not(.landing-dock) { visibility: hidden !important; }
+  `,
+  /** แถบบนและแถบเมนูล่างของแอป: เหตุผลเดียวกับแถบทางลัด */
+  appBars: `
+    .app { background-color: #fff !important; }
+    main, .app-footer { visibility: hidden !important; }
+  `,
+};
+
+/** การเลื่อนแบบนุ่มนวลต้องผ่านตำแหน่งระหว่างทางอย่างน้อยเท่านี้ การกระโดดทันทีมีแค่ต้นทางกับปลายทาง */
+const MIN_GLIDE_POSITIONS = 10;
+/** เวลาที่การสแนปยังกลืนเหตุการณ์ของล้อหลังเลื่อนถึงจุดหยุด (LOCK_TAIL_MS ใน landingScroll.ts) บวกเผื่อ */
+const WHEEL_LOCK_MS = 300;
 
 const roomCard = (roomId) => `article[aria-labelledby="room-${roomId}-name"]`;
 const statusCard = (code) => `article[aria-labelledby="booking-${code}-heading"]`;
@@ -146,6 +195,74 @@ function waitForLandingMotion(page, state) {
 /** ปัดลงหนึ่งตำแหน่งทศนิยม ตัวเลขในรายงานจึงไม่สูงกว่าค่าที่วัดได้จริง */
 function formatRatio(ratio) {
   return `${(Math.floor(ratio * 10) / 10).toFixed(1)}:1`;
+}
+
+/**
+ * รอจนขอบบนของส่วนนั้นชิดขอบบนของพื้นที่ที่มองเห็น (ใต้แถบบนเมื่อแถบบนตรึงกับจอ) และหน้าหยุดเลื่อนแล้ว
+ * เป็นตำแหน่งที่ทั้งทางลัดและการสแนปพาไป
+ */
+function waitForPanelAtTop(page, id) {
+  return waitUntil(
+    page,
+    `ส่วน ${id} เลื่อนมาชิดขอบบนของพื้นที่ที่มองเห็นแล้วหยุดนิ่ง`,
+    (selector) =>
+      new Promise((resolve) => {
+        const STILL_FRAMES = 8;
+        let lastTop = Number.NaN;
+        let stillFrames = 0;
+        const tick = () => {
+          const header = document.querySelector('.app-header');
+          const visibleTop = getComputedStyle(header).position === 'sticky' ? header.getBoundingClientRect().bottom : 0;
+          const top = document.querySelector(selector)?.getBoundingClientRect().top ?? Number.NaN;
+          const isAtTop = Math.abs(top - visibleTop) <= 1;
+          stillFrames = isAtTop && top === lastTop ? stillFrames + 1 : 0;
+          lastTop = top;
+          if (stillFrames >= STILL_FRAMES) resolve(true);
+          else requestAnimationFrame(tick);
+        };
+        tick();
+      }),
+    HOME.panel(id),
+  );
+}
+
+/**
+ * กดทางลัดไปส่วน id แล้วคืนจำนวนตำแหน่งการเลื่อนที่ไม่ซ้ำกันซึ่งหน้าผ่าน นับตั้งแต่จังหวะที่หน้าได้รับการกดจนถึงที่หมาย (จดทุกเฟรม)
+ * เริ่มนับที่เหตุการณ์ click เพราะตัวช่วย click เลื่อนลิงก์มาไว้กลางจอก่อนกด การเลื่อนนั้นไม่ใช่การเลื่อนของทางลัด
+ * กระโดดทันทีได้ 2 ตำแหน่ง (ต้นทางกับที่หมาย) เลื่อนแบบนุ่มนวลได้หลายสิบตำแหน่ง
+ */
+async function countJumpScrollPositions(page, id) {
+  await page.evaluate(() => {
+    const trace = { positions: new Set(), frame: 0 };
+    const tick = () => {
+      trace.positions.add(Math.round(window.scrollY));
+      trace.frame = requestAnimationFrame(tick);
+    };
+    // ตัวรับที่ document ในช่วง capture ทำงานก่อนตัวรับของ React ตำแหน่งแรกที่จดจึงเป็นต้นทาง
+    document.addEventListener('click', tick, { capture: true, once: true });
+    window.uiTestScrollTrace = trace;
+  });
+  let count = 0;
+  try {
+    await click(page, HOME.jumpLink(id));
+    await waitForPanelAtTop(page, id);
+  } finally {
+    count = await page.evaluate(() => {
+      const trace = window.uiTestScrollTrace;
+      cancelAnimationFrame(trace.frame);
+      delete window.uiTestScrollTrace;
+      return trace.positions.size;
+    });
+  }
+  return count;
+}
+
+function pause(page, milliseconds) {
+  return page.evaluate((duration) => new Promise((resolve) => setTimeout(resolve, duration)), milliseconds);
+}
+
+function scrollToTop(page) {
+  return page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
 }
 
 /** ผู้มาใหม่: หน้าแรกบอกว่าร้านมีอะไร อยู่ที่ไหน แล้วพาไปหน้าจอง */
@@ -238,7 +355,45 @@ async function visitorSeesLandingPage(run) {
     }
     // การวัดเลื่อนแถบปิดท้ายมาไว้กลางจอแล้ว เก็บภาพไว้เป็นหลักฐานก่อนกลับไปต้นหน้า
     await run.capture('home-closing');
-    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    await scrollToTop(page);
+    return `ต่ำสุดที่วัดได้: ${lowest.join(' · ')}`;
+  });
+
+  await run.check('หน้าแรก: ข้อความบนแผ่นกระจกอ่านได้ในกรณีแย่ที่สุด วัดจากภาพหน้าจอจริง: กระจกฝ้าเมื่อพื้นหลังแสงสีสว่างที่สุด และแถบกระจกรมควันเมื่อข้างหลังขาวล้วน', async () => {
+    const peakColor = await page.$eval(HOME.flow, (flow) =>
+      getComputedStyle(flow).getPropertyValue('--landing-backdrop-peak').trim(),
+    );
+    assert(/^#[0-9a-f]{6}$/i.test(peakColor), `สีที่สว่างที่สุดของพื้นหลังแสงสีคือ "${peakColor}"`);
+
+    const lowest = [];
+    const measure = async (label, selector, options) => {
+      const texts = await measureTextContrast(page, selector, { motionProgress: HALO_PEAK, ...options });
+      assert(texts.length > 0, `ไม่พบข้อความใน${label}`);
+      const [worst] = texts;
+      assert(
+        worst.ratio >= MIN_TEXT_CONTRAST,
+        `${label}: "${worst.text}" ได้ ${worst.ratio.toFixed(2)}:1 (ตัวอักษร ${worst.color} บนพื้น ${worst.background})`,
+      );
+      lowest.push(`${label} ${formatRatio(worst.ratio)}`);
+    };
+
+    for (const { label, selector } of AURORA_SURFACES) {
+      // ป้ายบนแผนที่มีเฉพาะจอที่ใช้เมาส์ (ดู ShopMap.tsx) จอสัมผัสจึงข้ามไป
+      const isShown = await page.$eval(selector, (element) => element.getBoundingClientRect().width > 0);
+      if (isShown) await measure(label, selector, { extraCss: WORST_BACKDROP.aurora(peakColor) });
+    }
+
+    // แถบทางลัดและแถบของแอปตรึงอยู่กับจอ: ไปที่ส่วนห้องก่อน แถบทางลัดจึงลอยอยู่ในที่ของมันและเน้นลิงก์ของส่วนห้อง
+    await click(page, HOME.jumpLink('rooms'));
+    await waitForSectionShown(page, 'rooms');
+    await waitForSelector(page, HOME.currentJumpLink('rooms'));
+    await measure('แถบทางลัด', HOME.dock, { extraCss: WORST_BACKDROP.dock, keepScroll: true });
+    const isTabBar = await page.$eval('.app-nav', (nav) => getComputedStyle(nav).position === 'fixed');
+    await measure(isTabBar ? 'แถบเมนูล่าง' : 'แถบบน', isTabBar ? '.app-nav' : '.app-header', {
+      extraCss: WORST_BACKDROP.appBars,
+      keepScroll: true,
+    });
+    await scrollToTop(page);
     return `ต่ำสุดที่วัดได้: ${lowest.join(' · ')}`;
   });
 
@@ -284,22 +439,40 @@ async function visitorSeesLandingPage(run) {
 
     await click(page, HOME.jumpLink('rooms'));
     await waitForSectionShown(page, 'rooms');
+    await waitForPanelAtTop(page, 'rooms');
+    await waitForSelector(page, HOME.currentJumpLink('rooms'));
+    const currentLinks = await page.$$eval('a.landing-jump[aria-current]', (links) => links.length);
+    assert(currentLinks === 1, `แถบทางลัดเน้นลิงก์ ${currentLinks} ลิงก์ ควรเน้นเฉพาะส่วนที่อยู่ตอนนี้`);
     await run.capture('home-rooms');
   });
 
-  await run.check('หน้าแรก: ทางลัดพาไปส่วนที่ตั้ง หัวข้อได้โฟกัสและไม่ถูกเมนูบัง แผนที่ Google อยู่ในกรอบที่จำกัดสิทธิ์ และลิงก์นำทางเปิดแท็บใหม่', async () => {
+  await run.check('หน้าแรก: ทางลัดพาไปส่วนที่ตั้ง หัวข้อได้โฟกัสและไม่ถูกเมนูหรือแถบทางลัดบัง แผนที่ Google อยู่ในกรอบที่จำกัดสิทธิ์ และลิงก์นำทางเปิดแท็บใหม่', async () => {
     await click(page, HOME.jumpLink('location'));
     await waitForSectionShown(page, 'location');
+    await waitForPanelAtTop(page, 'location');
+    await waitForSelector(page, HOME.currentJumpLink('location'));
     assert(new URL(page.url()).hash === '#home/location', `ที่อยู่ของหน้าคือ ${new URL(page.url()).hash}`);
-    const heading = await page.$eval(HOME.title('location'), (title) => {
-      const box = title.getBoundingClientRect();
-      const header = document.querySelector('.app-header');
-      const nav = document.querySelector('.app-nav');
-      const stickyBottom = getComputedStyle(header).position === 'sticky' ? header.getBoundingClientRect().bottom : 0;
-      const fixedTop = getComputedStyle(nav).position === 'fixed' ? nav.getBoundingClientRect().top : window.innerHeight;
-      return { isClear: box.top >= stickyBottom && box.bottom <= fixedTop, top: Math.round(box.top) };
-    });
-    assert(heading.isClear, `หัวข้อของส่วนที่ตั้งถูกเมนูบัง (ขอบบนอยู่ที่ ${heading.top}px)`);
+    const heading = await page.$eval(
+      HOME.title('location'),
+      (title, dockSelector) => {
+        const box = title.getBoundingClientRect();
+        const header = document.querySelector('.app-header');
+        const nav = document.querySelector('.app-nav');
+        const dock = document.querySelector(dockSelector).getBoundingClientRect();
+        const stickyBottom = getComputedStyle(header).position === 'sticky' ? header.getBoundingClientRect().bottom : 0;
+        const fixedTop = getComputedStyle(nav).position === 'fixed' ? nav.getBoundingClientRect().top : window.innerHeight;
+        return {
+          isClear: box.top >= Math.max(stickyBottom, dock.bottom) && box.bottom <= fixedTop,
+          top: Math.round(box.top),
+          dockBottom: Math.round(dock.bottom),
+        };
+      },
+      HOME.dock,
+    );
+    assert(
+      heading.isClear,
+      `หัวข้อของส่วนที่ตั้งถูกเมนูหรือแถบทางลัดบัง (ขอบบนอยู่ที่ ${heading.top}px ขอบล่างของแถบทางลัดอยู่ที่ ${heading.dockBottom}px)`,
+    );
     await waitForText(page, 'ข้อมูลตัวอย่าง', HOME.location);
 
     // แผนที่: ข้อความระหว่างรอหายไปเมื่อกรอบโหลดเสร็จ (ชุดทดสอบตอบคำขอของกรอบด้วยหน้าแทน ดู ui-smoke.mjs)
@@ -335,12 +508,152 @@ async function visitorSeesLandingPage(run) {
       assert(link.rel.includes('noopener'), `ลิงก์ "${link.text}" ไม่มี rel="noopener"`);
       assert(link.text.includes('เปิดในแท็บใหม่'), `ลิงก์ "${link.text}" ไม่ได้บอกว่าเปิดในแท็บใหม่`);
     }
+    // เก็บภาพตอนที่หน้ายังอยู่ที่ขอบบนของส่วน ก่อนที่การกดแผ่นกันล้อเมาส์ด้านล่างจะเลื่อนแผนที่มากลางจอ
     await run.capture('home-location');
+
+    // แผ่นกันล้อเมาส์บนแผนที่: มีเฉพาะจอที่ใช้เมาส์ คลิกหนึ่งครั้งแล้วแผนที่ใช้ได้ และแผ่นกลับมาเมื่อเมาส์ออกจากแผนที่
+    const guard = await page.$eval(HOME.mapGuard, (element) => ({
+      isShown: getComputedStyle(element).display !== 'none',
+      usesMouse: matchMedia('(hover: hover) and (pointer: fine)').matches,
+    }));
+    assert(guard.isShown === guard.usesMouse, `แผ่นกันล้อเมาส์บนแผนที่${guard.isShown ? 'แสดง' : 'ไม่แสดง'} ทั้งที่จอนี้${guard.usesMouse ? 'ใช้เมาส์' : 'ไม่ใช้เมาส์'}`);
+    if (guard.usesMouse) {
+      await click(page, HOME.mapGuard);
+      await waitForGone(page, HOME.mapGuard);
+      await waitForFocus(page, 'กรอบแผนที่', () => document.activeElement?.tagName === 'IFRAME');
+      await page.mouse.move(0, 0);
+      await waitForSelector(page, HOME.mapGuard);
+    }
   });
 
-  await run.check('หน้าแรก: เปิดลิงก์ตรงมาที่ส่วนย่อยได้ และชื่อร้านพากลับต้นหน้าแรก', async () => {
+  await run.check('หน้าแรก: ทางลัดเลื่อนแบบนุ่มนวลแม้ระบบปิดภาพเคลื่อนไหว (ผู้ใช้กดเล่นเอง) การสแนปทีละส่วนทำงานตามชนิดของจอ และเมื่อหยุดภาพเคลื่อนไหว หน้ากระโดดทันทีและเลื่อนอิสระ', async () => {
+    const usesTouch = await page.evaluate(() => matchMedia('(pointer: coarse)').matches);
+    const notes = [];
+    // ระบบขอให้ลดการเคลื่อนไหว แต่ผู้ใช้คนนี้กดเล่นไว้ในขั้นก่อนหน้า ค่าที่ผู้ใช้เลือกเองชนะการตั้งค่าของระบบ
+    // เบราว์เซอร์ปิดการเลื่อนแบบนุ่มนวลของตัวเองในสภาพนี้ หน้าจึงต้องเลื่อนเองทีละเฟรม
+    await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+    try {
+      await openFresh(page, siteUrl);
+      await waitForLandingMotion(page, 'on');
+      const glidePositions = await countJumpScrollPositions(page, 'how');
+      assert(
+        glidePositions >= MIN_GLIDE_POSITIONS,
+        `ทางลัดพาไปส่วนขั้นตอนโดยผ่าน ${glidePositions} ตำแหน่ง เหมือนกระโดดไปทันที ไม่ได้เลื่อนแบบนุ่มนวล`,
+      );
+      await waitForFocus(page, 'หัวข้อของส่วนขั้นตอน', (selector) => document.activeElement?.matches(selector), HOME.title('how'));
+      notes.push(`ทางลัดเลื่อนผ่าน ${glidePositions} ตำแหน่ง`);
+      await run.capture('home-how');
+
+      const snap = await page.evaluate(() => ({
+        marker: document.documentElement.dataset.landingSnap ?? '',
+        type: getComputedStyle(document.documentElement).scrollSnapType,
+        panelAligns: [...document.querySelectorAll('.landing-panel, .landing-closing')].map(
+          (panel) => getComputedStyle(panel).scrollSnapAlign,
+        ),
+        heroAlign: getComputedStyle(document.querySelector('.landing-hero')).scrollSnapAlign,
+      }));
+      assert(snap.marker === 'on', 'หน้าแรกเปิดภาพเคลื่อนไหวอยู่ แต่ไม่ได้เปิดการสแนป');
+
+      if (usesTouch) {
+        // จอสัมผัส: เบราว์เซอร์สแนปเองด้วย CSS Scroll Snap แบบ proximity ส่วนที่ยาวกว่าจอจึงยังเลื่อนอ่านข้างในได้
+        assert(snap.type.startsWith('y') && !snap.type.includes('mandatory'), `scroll-snap-type ของหน้าคือ "${snap.type}" ควรเป็นแนวตั้งแบบ proximity`);
+        assert(
+          snap.panelAligns.length === 5 && snap.panelAligns.every((align) => align.startsWith('start')),
+          `จุดสแนปของส่วนต่าง ๆ คือ ${snap.panelAligns.join(', ')}`,
+        );
+        assert(snap.heroAlign === 'none', 'ส่วนแรกไม่ควรเป็นจุดสแนป (แถบบนของมือถือจะถูกเลื่อนพ้นจอทุกครั้งที่กลับขึ้นมา)');
+        notes.push('จอสัมผัสใช้ CSS Scroll Snap แบบ proximity');
+      } else {
+        // จอที่ใช้เมาส์: เบราว์เซอร์ไม่สแนปเอง หน้าพาไปจุดหยุดถัดไปเมื่อหมุนล้อหนึ่งครั้งหรือกดปุ่มเลื่อนทีละจอ
+        assert(snap.type === 'none', `จอที่ใช้เมาส์ไม่ควรเปิด CSS Scroll Snap (ได้ "${snap.type}")`);
+        await scrollToTop(page);
+        await page.mouse.move(200, 420);
+        await page.mouse.wheel({ deltaY: 100 });
+        await waitForPanelAtTop(page, 'rooms');
+        await pause(page, WHEEL_LOCK_MS);
+
+        // หมุนสองครั้งติดกัน: ครั้งที่สองมาถึงระหว่างที่หน้ายังเลื่อนอยู่ จึงนับเป็นการเลื่อนครั้งเดียว ไม่ข้ามส่วน
+        await page.mouse.wheel({ deltaY: 100 });
+        await page.mouse.wheel({ deltaY: 100 });
+        await waitForPanelAtTop(page, 'how');
+        await pause(page, WHEEL_LOCK_MS + 400);
+        await waitForPanelAtTop(page, 'how');
+
+        await page.mouse.wheel({ deltaY: -100 });
+        await waitForPanelAtTop(page, 'rooms');
+        await pause(page, WHEEL_LOCK_MS);
+
+        await page.keyboard.press('PageDown');
+        await waitForPanelAtTop(page, 'how');
+        await page.keyboard.press('End');
+        await waitUntil(page, 'ปุ่ม End พาไปท้ายหน้า', () =>
+          Math.abs(window.scrollY - (document.documentElement.scrollHeight - window.innerHeight)) <= 1,
+        );
+        await page.keyboard.press('Home');
+        await waitUntil(page, 'ปุ่ม Home พากลับต้นหน้า', () => window.scrollY === 0);
+        notes.push('ล้อเมาส์หนึ่งครั้ง = หนึ่งส่วน · หมุนซ้ำระหว่างเลื่อนไม่ข้ามส่วน · Page Down, End, Home ไปจุดหยุด');
+      }
+
+      // หยุดภาพเคลื่อนไหว: ไม่สแนป ทางลัดพาไปทันที และล้อเมาส์เลื่อนหน้าตามปกติของเบราว์เซอร์
+      await scrollToTop(page);
+      await clickButton(page, 'หยุดภาพเคลื่อนไหว', HOME.hero);
+      await waitForLandingMotion(page, 'off');
+      const still = await page.evaluate(() => ({
+        marker: document.documentElement.dataset.landingSnap ?? '',
+        type: getComputedStyle(document.documentElement).scrollSnapType,
+      }));
+      assert(still.marker === '' && still.type === 'none', `หยุดภาพเคลื่อนไหวแล้วการสแนปยังเปิดอยู่ (${still.marker || 'ไม่มี'}, ${still.type})`);
+      const jumpPositions = await countJumpScrollPositions(page, 'gallery');
+      assert(jumpPositions === 2, `หยุดภาพเคลื่อนไหวแล้ว ทางลัดเลื่อนผ่าน ${jumpPositions} ตำแหน่ง ควรมีแค่ต้นทางกับที่หมาย`);
+      if (!usesTouch) {
+        const before = await page.evaluate(() => window.scrollY);
+        await page.mouse.move(200, 420);
+        await page.mouse.wheel({ deltaY: 100 });
+        await pause(page, 500);
+        const moved = (await page.evaluate(() => window.scrollY)) - before;
+        assert(moved > 0 && moved <= 200, `หยุดภาพเคลื่อนไหวแล้ว ล้อเมาส์หนึ่งร่องเลื่อนหน้าไป ${moved}px ควรเลื่อนตามปกติของเบราว์เซอร์ ไม่ใช่ไปทั้งส่วน`);
+      }
+      notes.push('หยุดภาพเคลื่อนไหวแล้วทางลัดไปถึงทันที');
+
+      await scrollToTop(page);
+      await clickButton(page, 'เล่นภาพเคลื่อนไหว', HOME.hero);
+      await waitForLandingMotion(page, 'on');
+    } finally {
+      await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
+    }
+    return notes.join(' · ');
+  });
+
+  await run.check('หน้าแรก: เปิดลิงก์ตรงมาที่ส่วนย่อยได้ ย้อนกลับจากหน้าอื่นแล้วส่วนยังชิดขอบบน และชื่อร้านพากลับต้นหน้าแรก', async () => {
     await openFresh(page, `${siteUrl}#home/gallery`);
     await waitForSectionShown(page, 'gallery');
+    await waitForPanelAtTop(page, 'gallery');
+    await run.capture('home-gallery');
+
+    // ไปหน้าอื่นแล้วกดย้อนกลับ บนเครื่องที่ระบบขอลดการเคลื่อนไหว: ส่วนต้องกลับมาชิดขอบบนเหมือนตอนเปิดตรง
+    // (ระยะขอบของหน้าก่อนเคยค้างอยู่ชั่วครู่ในกรณีนี้ ตำแหน่งจึงคลาดไปเท่าระยะขอบนั้น)
+    await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+    try {
+      await page.evaluate(() => {
+        window.location.hash = '#rules';
+      });
+      // รอจนระยะขอบของหน้ากติกามีผลจริงก่อน: ถ้าย้อนกลับเร็วกว่านั้น ระยะขอบยังไม่ทันเปลี่ยน ข้อผิดพลาดนี้จึงไม่เกิดให้เห็น
+      // (ผู้ใช้จริงอยู่หน้าอื่นนานกว่าหนึ่งเฟรมเสมอ)
+      await waitUntil(
+        page,
+        'หน้ากติกาแสดงแทนหน้าแรก พร้อมระยะขอบของหน้า',
+        () =>
+          window.location.hash === '#rules' &&
+          !document.querySelector('[data-landing-panel]') &&
+          Number.parseFloat(getComputedStyle(document.querySelector('#main')).paddingTop) > 0,
+      );
+      await page.evaluate(() => window.history.back());
+      await waitForSectionShown(page, 'gallery');
+      await waitForPanelAtTop(page, 'gallery');
+    } finally {
+      await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
+    }
+
     await click(page, '.brand');
     await waitUntil(page, 'หน้ากลับไปต้นหน้าแรก', () => window.scrollY === 0 && window.location.hash === '#home');
     await run.inspect('หน้าแรก');

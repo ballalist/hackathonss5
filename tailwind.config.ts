@@ -1,6 +1,20 @@
 import type { Config } from 'tailwindcss';
 import defaultTheme from 'tailwindcss/defaultTheme';
-import { borderRadius, boxShadow, fontFamily, glass, ink, layerCss, line, palette, surface } from './src/design/tokens';
+import {
+  FROST_SATURATION,
+  aurora,
+  auroraPeak,
+  borderRadius,
+  boxShadow,
+  fontFamily,
+  frost,
+  glass,
+  ink,
+  layerCss,
+  line,
+  palette,
+  surface,
+} from './src/design/tokens';
 
 /**
  * Tailwind CSS เป็น CSS framework ของหน้าจอทั้งระบบ
@@ -30,6 +44,27 @@ export default {
           'fill-hover': layerCss(glass.fillHover),
           line: layerCss(glass.line),
           sheen: layerCss(glass.sheen),
+          reflection: layerCss(glass.reflection),
+        },
+        /** พื้นหลังแสงสีของช่วงกลางหน้าแรก peak คือสีที่สว่างที่สุดที่พื้นหลังนี้แสดงได้ */
+        aurora: {
+          base: aurora.base,
+          sky: layerCss(aurora.sky),
+          emerald: layerCss(aurora.emerald),
+          violet: layerCss(aurora.violet),
+          dot: layerCss(aurora.dot),
+          grain: layerCss(aurora.grain),
+          scrim: layerCss(aurora.scrim),
+          peak: auroraPeak,
+        },
+        /** แผ่นกระจกฝ้าบนพื้นหลังแสงสี โปร่งกว่า glass เพราะรู้ขีดจำกัดความสว่างของพื้นหลัง */
+        frost: {
+          tint: layerCss(frost.tint),
+          sheen: layerCss(frost.sheen),
+          fill: layerCss(frost.fill),
+          'fill-hover': layerCss(frost.fillHover),
+          line: layerCss(frost.line),
+          spotlight: layerCss(frost.spotlight),
         },
       },
       fontFamily,
@@ -50,6 +85,10 @@ export default {
       },
       borderRadius,
       boxShadow,
+      /** ความสดของสีที่แผ่นกระจกฝ้าเร่งให้พื้นหลัง ค่าเดียวกับที่ tokens.ts ใช้คำนวณความต่างสี */
+      backdropSaturate: {
+        frost: String(FROST_SATURATION),
+      },
       spacing: {
         /** เป้าสัมผัสขั้นต่ำ 44 px */
         tap: '2.75rem',
@@ -59,6 +98,8 @@ export default {
       },
       zIndex: {
         header: '30',
+        /** แถบทางลัดของหน้าแรก ลอยอยู่ใต้แถบบน */
+        dock: '20',
         /** แถบบอกระยะที่เลื่อนของหน้าแรก อยู่เหนือแถบบน */
         progress: '35',
         tabbar: '40',

@@ -1,4 +1,9 @@
 /* หน้าแรก (landing)
+   หน้าเป็นโทนเข้มทั้งหน้าและใช้แผ่นกระจกเป็นพื้นของเนื้อหาทุกชิ้น มีกระจกสองแบบ
+   - .landing-glass กระจกรมควัน: ใช้เหนือสิ่งที่สว่างได้ถึงขาวล้วน (ภาพถ่าย หรือเนื้อหาที่เลื่อนผ่านข้างหลัง)
+   - .landing-frost กระจกฝ้า: โปร่งกว่า ใช้เหนือพื้นหลังแสงสีของช่วงกลางหน้า ซึ่งเรารู้ว่าสว่างได้มากที่สุดแค่ไหน
+   ความทึบของทั้งสองแบบกำหนดใน src/design/tokens.ts และ tokens.test.ts ตรวจความต่างสีของข้อความในกรณีแย่ที่สุด
+
    แต่ละส่วนมีพื้นเต็มความกว้างจอ เนื้อหาอยู่ใน .landing-container ซึ่งกว้างและเว้นขอบเท่าหน้าอื่นของแอป
    โครงของแต่ละส่วนเขียนด้วย utility ของ Tailwind ใน JSX ส่วนที่ใช้ซ้ำหลายที่รวมไว้ในไฟล์นี้
    ไฟล์นี้กำหนดหน้าตาตอนอยู่นิ่ง การเคลื่อนไหวทั้งหมดอยู่ใน landing-effects.css */
@@ -6,8 +11,24 @@
 .landing {
   @apply flex flex-col;
   /* ชั้นตกแต่งและชิ้นที่ขยับตอนเลื่อนยื่นเลยขอบจอได้ จึงตัดส่วนที่เลยออก
-     ใช้ clip ไม่ใช่ hidden เพราะ hidden ทำให้ส่วนนี้กลายเป็นกล่องเลื่อน แล้วการเคลื่อนไหวที่ผูกกับการเลื่อนของหน้าจะไม่ทำงาน */
+     ใช้ clip ไม่ใช่ hidden เพราะ hidden ทำให้ส่วนนี้กลายเป็นกล่องเลื่อน แล้วการเคลื่อนไหวที่ผูกกับการเลื่อนของหน้า
+     และแถบที่ลอยตามจอ (position: sticky) จะไม่ทำงาน */
   overflow-x: clip;
+  /* ระยะที่แถบของแอปซึ่งตรึงอยู่กับจอบังพื้นที่ที่มองเห็น: มือถือคือแถบเมนูล่าง จอกว้างคือแถบบน
+     ตัวควบคุมการเลื่อน (landingScroll.ts) อ่านสองค่านี้เพื่อคิดจุดหยุดของแต่ละส่วน
+     กล่องนี้ไม่ใช่จุดที่หน้าเลื่อนไปหา ค่าทั้งสองจึงไม่มีผลอย่างอื่น */
+  scroll-margin-top: 0px;
+  scroll-margin-bottom: var(--tabbar-height);
+  /* ระยะบนของแต่ละส่วนที่เว้นไว้ให้แถบทางลัดซึ่งลอยทับอยู่ */
+  --landing-dock-clear: 4.75rem;
+}
+
+@media screen(md) {
+  .landing {
+    scroll-margin-top: var(--header-height);
+    scroll-margin-bottom: 0px;
+    --landing-dock-clear: 5.5rem;
+  }
 }
 
 .landing-container {
@@ -15,13 +36,48 @@
   padding-inline: var(--gutter);
 }
 
-.landing-section {
-  @apply py-10 md:py-16;
+/* ---------- ส่วนของหน้า (จุดหยุดของการสแนป) ----------
+   จอกว้าง: แต่ละส่วนสูงอย่างน้อยเท่าพื้นที่ที่มองเห็น และจัดเนื้อหาไว้กลางส่วน เลื่อนหนึ่งครั้งจึงเห็นหนึ่งส่วนเต็มจอ
+   มือถือ: เนื้อหาเรียงเป็นคอลัมน์เดียวและยาวกว่าจออยู่แล้ว ส่วนจึงสูงตามเนื้อหา */
+
+.landing-panel {
+  @apply relative flex flex-col justify-center pb-10 md:pb-6;
+  padding-top: var(--landing-dock-clear);
 }
 
-/* ส่วนที่พื้นเป็นสีขาว สลับกับส่วนที่ใช้สีพื้นของหน้า */
-.landing-section--card {
-  @apply border-y border-line bg-white;
+@media screen(md) {
+  .landing-panel {
+    min-height: calc(100vh - var(--header-height));
+    min-height: calc(100svh - var(--header-height));
+  }
+}
+
+/* จอสัมผัส: ให้เบราว์เซอร์สแนปเอง (CSS Scroll Snap) การปัดนิ้วจึงลื่นตามปกติของเครื่อง
+   ใช้ proximity ไม่ใช่ mandatory: สแนปเมื่อหยุดใกล้ขอบของส่วนเท่านั้น ส่วนที่ยาวกว่าจอจึงเลื่อนอ่านข้างในได้อิสระ
+   เปิดเฉพาะเมื่อหน้าแรกเปิดภาพเคลื่อนไหวอยู่ (landingScroll.ts ใส่ data-landing-snap ให้ html)
+   และปิดชั่วคราวระหว่างที่หน้าเลื่อนไปจุดหยุดเอง มิฉะนั้นเบราว์เซอร์จะดึงตำแหน่งกลับทุกเฟรม
+   ส่วนแรกไม่เป็นจุดสแนป เพราะบนมือถือขอบบนของส่วนแรกอยู่ใต้แถบบน ถ้าสแนป แถบบนจะถูกเลื่อนพ้นจอทุกครั้งที่กลับขึ้นมา */
+@media (pointer: coarse) {
+  html[data-landing-snap='on'] {
+    scroll-snap-type: y proximity;
+  }
+
+  html[data-landing-snap='on'][data-landing-glide] {
+    scroll-snap-type: none;
+  }
+
+  .landing-panel,
+  .landing-closing {
+    scroll-snap-align: start;
+  }
+}
+
+/* แท็บเล็ต: html เว้นระยะเลื่อนด้านบนไว้เท่าแถบบนบวก 16 px (shell.css) ส่วนของหน้าต้องชิดขอบล่างของแถบบนพอดี จึงหักออก 16 px */
+@media (pointer: coarse) and screen(md) {
+  .landing-panel,
+  .landing-closing {
+    scroll-margin-top: -1rem;
+  }
 }
 
 /* แถบบอกว่าเลื่อนมาถึงไหนของหน้า: ซ่อนไว้ก่อน landing-effects.css เปิดให้เฉพาะเบราว์เซอร์ที่รองรับ */
@@ -42,7 +98,10 @@
    เบราว์เซอร์ที่ไม่รองรับ backdrop-filter ได้แผ่นสีเข้มโปร่งแสงแทน ข้อความยังอ่านได้เท่าเดิม */
 
 .landing-glass {
+  @apply relative;
   background-color: theme('colors.glass.tint');
+  /* แสงสะท้อนที่มุมบนซ้าย: สว่างสุดที่มุมแล้วจางหายก่อนถึงกลางแผ่น (ความทึบสูงสุดอยู่ใน tokens.ts: glass.reflection) */
+  background-image: linear-gradient(135deg, theme('colors.glass.reflection'), transparent 42%);
   border: 1px solid theme('colors.glass.line');
   -webkit-backdrop-filter: blur(18px) saturate(170%);
   backdrop-filter: blur(18px) saturate(170%);
@@ -51,20 +110,150 @@
     inset 0 1px 0 rgb(255 255 255 / 0.14);
 }
 
+/* ---------- แผ่นกระจกฝ้าบนพื้นหลังแสงสี ----------
+   การ์ดของช่วงกลางหน้า: โปร่งกว่าแผ่นกระจกบนภาพถ่าย จึงเห็นแสงสีข้างหลังเคลื่อนผ่านแบบเบลอ
+   ใช้ได้เฉพาะเหนือพื้นหลังแสงสี (.landing-backdrop) เท่านั้น ถ้าวางเหนือภาพถ่าย ข้อความอาจอ่านไม่ออก
+   ค่า saturate มาจาก tailwind.config.ts ซึ่งอ่านจาก tokens.ts ค่าเดียวกับที่ใช้คำนวณความต่างสี */
+
+.landing-frost {
+  @apply relative;
+  background-color: theme('colors.frost.tint');
+  /* ชั้นสีขาวโปร่งแสงทั้งแผ่น ทำให้แผ่นสว่างกว่าพื้นหลังส่วนที่มืด (ลักษณะของกระจกฝ้า) สว่างสุดที่มุมบนซ้าย
+     ความทึบสูงสุดคือ frost.sheen ใน tokens.ts ซึ่งนับรวมในกรณีแย่ที่สุดของความต่างสีแล้ว */
+  background-image: linear-gradient(
+    135deg,
+    theme('colors.frost.sheen'),
+    rgb(255 255 255 / 0.035) 55%,
+    rgb(255 255 255 / 0.02)
+  );
+  border: 1px solid theme('colors.frost.line');
+  -webkit-backdrop-filter: blur(20px) saturate(theme('backdropSaturate.frost'));
+  backdrop-filter: blur(20px) saturate(theme('backdropSaturate.frost'));
+  box-shadow:
+    0 24px 60px -34px rgb(2 6 23 / 0.9),
+    inset 0 1px 0 rgb(255 255 255 / 0.1);
+}
+
+/* ขอบแสงของแผ่นกระจก: สว่างที่มุมบนซ้าย จางลงกลางแผ่น แล้วติดสีฟ้าที่มุมล่างขวา เหมือนขอบกระจกที่รับแสง
+   วาดเฉพาะเส้นขอบ (ตัดเนื้อในออกด้วย mask) จึงไม่ทำให้พื้นใต้ข้อความสว่างขึ้น
+   เบราว์เซอร์ที่ตัดเนื้อในแบบนี้ไม่ได้ ได้เส้นขอบสีเดียวของแผ่นกระจกตามปกติ */
+@supports ((-webkit-mask-composite: xor) or (mask-composite: exclude)) {
+  .landing-glass::before,
+  .landing-frost::before {
+    content: '';
+    @apply pointer-events-none absolute inset-0 rounded-[inherit];
+    z-index: 2;
+    padding: 1px;
+    background-image: linear-gradient(
+      145deg,
+      rgb(255 255 255 / 0.55) 0%,
+      rgb(255 255 255 / 0.14) 26%,
+      rgb(255 255 255 / 0.04) 62%,
+      rgb(125 211 252 / 0.45) 100%
+    );
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    mask-composite: exclude;
+  }
+}
+
+/* ---------- ช่วงกลางของหน้าและพื้นหลังแสงสี ----------
+   .landing-flow ครอบส่วนห้อง ขั้นตอน บรรยากาศ และที่ตั้ง พื้นหลังอยู่นิ่งกับจอ (sticky) ขณะที่เนื้อหาเลื่อนผ่าน
+   จัดลูกเป็นคอลัมน์ด้วย flex เพื่อไม่ให้ระยะขอบติดลบของแถบทางลัดไปดึงกล่องนี้ทั้งกล่องขึ้น (margin collapsing) */
+
+.landing-flow {
+  @apply relative flex flex-col text-white;
+  isolation: isolate;
+  background-color: theme('colors.aurora.base');
+  /* สีที่สว่างที่สุดที่พื้นหลังนี้แสดงได้ (tokens.ts: auroraPeak) ชุดทดสอบอ่านค่านี้ไปใช้เป็นพื้นหลังกรณีแย่ที่สุด
+     ตอนวัดความต่างสีของข้อความบนแผ่นกระจกจากภาพหน้าจอ (scripts/ui-test/scenario.mjs) */
+  --landing-backdrop-peak: theme('colors.aurora.peak');
+}
+
+.landing-backdrop {
+  @apply pointer-events-none absolute inset-0;
+  z-index: -1;
+}
+
+/* สูงเท่าจอที่ใหญ่ที่สุด (lvh) แถบที่อยู่ของเบราว์เซอร์มือถือหดลงแล้วจึงไม่เห็นขอบล่างของพื้นหลัง */
+.landing-backdrop__view {
+  @apply sticky top-0 w-full;
+  height: 100vh;
+  height: 100lvh;
+  overflow: hidden;
+  overflow: clip;
+}
+
+/* ดวงแสงสามสี ผสมแบบปกติ (ไม่ใช้ screen) เพื่อให้คำนวณสีที่สว่างที่สุดได้ตรงกับ tokens.ts (auroraPeak) */
+.landing-backdrop__glow {
+  @apply absolute rounded-full;
+}
+
+.landing-backdrop__glow:nth-child(1) {
+  top: -12vmax;
+  left: -14vmax;
+  width: 72vmax;
+  height: 72vmax;
+  background-image: radial-gradient(closest-side, theme('colors.aurora.sky'), transparent);
+}
+
+.landing-backdrop__glow:nth-child(2) {
+  right: -16vmax;
+  bottom: -18vmax;
+  width: 74vmax;
+  height: 74vmax;
+  background-image: radial-gradient(closest-side, theme('colors.aurora.emerald'), transparent);
+}
+
+.landing-backdrop__glow:nth-child(3) {
+  top: 6%;
+  right: 10%;
+  width: 50vmax;
+  height: 50vmax;
+  background-image: radial-gradient(closest-side, theme('colors.aurora.violet'), transparent);
+}
+
+/* ลายจุด: รายละเอียดคมที่อยู่หลังแผ่นกระจก ทำให้เห็นว่ากระจกเบลอสิ่งที่อยู่ข้างหลังจริง */
+.landing-backdrop__grid {
+  @apply absolute inset-0;
+  background-image: radial-gradient(circle at center, theme('colors.aurora.dot') 1px, transparent 1.6px);
+  background-size: 1.75rem 1.75rem;
+  -webkit-mask-image: radial-gradient(ellipse 85% 75% at 50% 45%, #000 35%, transparent 100%);
+  mask-image: radial-gradient(ellipse 85% 75% at 50% 45%, #000 35%, transparent 100%);
+}
+
+/* เม็ดเกรนละเอียด ช่วยไม่ให้การไล่สีเข้มเห็นเป็นแถบ ลายเดียวกับของภาพพื้นหลัง แต่ผสมแบบปกติและจางมาก
+   (จุดที่ทึบที่สุดของลายคือ 0.55 คูณกับ opacity แล้วไม่เกินค่า aurora.grain ใน tokens.ts) */
+.landing-backdrop__view::after {
+  content: '';
+  @apply absolute inset-0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  opacity: 0.07;
+}
+
 /* ---------- ภาพ ----------
    กลุ่มนี้ต้องอยู่ก่อนส่วนแรกและแถบปิดท้าย ซึ่งใช้กรอบภาพเดียวกันเป็นพื้นหลังแล้วทับตำแหน่งของกรอบและของป้าย */
 
 /* กรอบภาพ: สีพื้นแสดงระหว่างรอภาพโหลด ขนาดของกรอบกำหนดจากสัดส่วนที่ใส่มากับกรอบ ภาพจึงไม่ดันหน้าตอนโหลดเสร็จ
    ตัดภาพที่ขอบกรอบด้วย clip (เบราว์เซอร์เก่าใช้ hidden) เหตุผลเดียวกับ .landing ด้านบน */
 .landing-photo {
-  @apply relative bg-surface-muted;
+  @apply relative bg-slate-800;
   overflow: hidden;
   overflow: clip;
 }
 
-/* ป้ายบอกว่าเป็นภาพประกอบ พื้นทึบเพื่อให้อ่านได้ไม่ว่าภาพข้างหลังจะสว่างหรือมืด */
+/* ป้ายบอกว่าเป็นภาพประกอบ: กระจกรมควันแผ่นเล็กบนภาพ ทึบพอให้อ่านได้ไม่ว่าภาพข้างหลังจะสว่างหรือมืด */
 .landing-photo__tag {
-  @apply absolute bottom-2 left-2 rounded-md bg-slate-900 px-2 py-0.5 text-xs font-medium text-white;
+  @apply absolute bottom-2 left-2 rounded-md px-2 py-0.5 text-xs font-medium text-white;
+  background-color: theme('colors.glass.tint');
+  border: 1px solid theme('colors.glass.line');
+  -webkit-backdrop-filter: blur(10px) saturate(160%);
+  backdrop-filter: blur(10px) saturate(160%);
 }
 
 /* ---------- ส่วนแรก (hero) ---------- */
@@ -296,17 +485,24 @@
   z-index: 2;
 }
 
-/* ปุ่มหยุดและเล่นภาพเคลื่อนไหว พื้นทึบเหมือนป้ายภาพประกอบ จึงอ่านได้ไม่ว่าภาพข้างหลังเป็นอย่างไร
-   แสดงเสมอ: ผู้ที่ตั้งระบบให้ลดการเคลื่อนไหวเห็นหน้านิ่งเป็นค่าเริ่มต้น และกดปุ่มนี้เมื่ออยากดูภาพเคลื่อนไหว */
+/* ปุ่มหยุดและเล่นภาพเคลื่อนไหว: กระจกรมควันแบบเดียวกับป้ายภาพประกอบ จึงอ่านได้ไม่ว่าภาพข้างหลังเป็นอย่างไร
+   แสดงเสมอ: ผู้ที่ตั้งระบบให้ลดการเคลื่อนไหวเห็นหน้านิ่งเป็นค่าเริ่มต้น และกดปุ่มนี้เมื่ออยากดูภาพเคลื่อนไหว
+   ปุ่มนี้คุมการเลื่อนแบบนุ่มนวลและการสแนปทีละส่วนด้วย */
 .landing-motion-toggle {
-  @apply absolute z-20 inline-flex min-h-tap cursor-pointer items-center gap-2 rounded-full border border-slate-600 bg-slate-900 px-3.5 text-sm font-medium text-white transition-colors duration-fast;
+  @apply absolute z-20 inline-flex min-h-tap cursor-pointer items-center gap-2 rounded-full px-3.5 text-sm font-medium text-white transition-colors duration-fast;
   right: var(--gutter);
   bottom: 0.75rem;
   touch-action: manipulation;
+  background-color: theme('colors.glass.tint');
+  border: 1px solid theme('colors.glass.line');
+  -webkit-backdrop-filter: blur(14px) saturate(170%);
+  backdrop-filter: blur(14px) saturate(170%);
 }
 
+/* พื้นสว่างขึ้นด้วยชั้นสีขาวโปร่งแสงที่ซ้อนบนชั้นสีเข้มของกระจก (คู่สีเดียวกับปุ่มรองบนแผ่นกระจก) */
 .landing-motion-toggle:hover {
-  @apply border-slate-400 bg-slate-800;
+  background-image: linear-gradient(theme('colors.glass.fill'), theme('colors.glass.fill'));
+  border-color: rgb(255 255 255 / 0.5);
 }
 
 @media screen(md) {
@@ -325,9 +521,8 @@
   }
 }
 
-/* กรอบโฟกัสสีฟ้าของแอปเห็นไม่ชัดบนภาพและแผ่นกระจก จึงใช้สีขาว */
-.landing-hero :focus-visible,
-.landing-closing :focus-visible {
+/* กรอบโฟกัสสีฟ้าของแอปเห็นไม่ชัดบนภาพ แผ่นกระจก และพื้นหลังแสงสี หน้าแรกจึงใช้สีขาวทั้งหน้า */
+.landing :focus-visible {
   outline-color: theme('colors.white');
 }
 
@@ -338,36 +533,131 @@
 }
 
 /* ---------- แถบทางลัดไปส่วนอื่นของหน้า ----------
-   มือถือ: แถบสีขาวต่อจากส่วนแรก ลิงก์ขึ้นบรรทัดใหม่ได้
-   จอกว้าง: แคปซูลลอยทับขอบล่างของส่วนแรกครึ่งหนึ่ง */
+   แผ่นกระจกรมควันทรงแคปซูลที่ลอยตามจอตลอดช่วงกลางของหน้า (position: sticky ภายใน .landing-flow)
+   และเลื่อนออกไปพร้อมกับท้ายของช่วงกลาง ใช้กระจกรมควันเพราะเนื้อหาที่เลื่อนผ่านข้างหลังมีภาพถ่ายซึ่งสว่างได้ถึงขาว
+   กล่องนอกไม่กินที่ในหน้า (ระยะขอบล่างติดลบเท่าความสูงของตัวเอง) แถบจึงทับระยะบนที่แต่ละส่วนเว้นไว้ให้
+   มือถือ: เต็มความกว้าง อยู่ใต้ขอบบนของจอ ใช้ชื่อสั้น
+   จอกว้าง: กว้างเท่าเนื้อหา อยู่ใต้แถบบน และตอนอยู่ต้นหน้าทับขอบล่างของส่วนแรกครึ่งหนึ่ง */
 
 .landing-dock {
-  @apply relative z-10 border-b border-line bg-white py-3;
+  @apply pointer-events-none sticky z-dock flex justify-center;
+  top: 0.5rem;
+  height: 3.125rem;
+  margin-top: 0.5rem;
+  margin-bottom: -3.625rem;
   padding-inline: var(--gutter);
 }
 
+/* เลื่อนแนวนอนได้เผื่อผู้ใช้ขยายตัวอักษรจนลิงก์ไม่พอดีแถบ ปกติลิงก์ทั้งสี่พอดีแถบและไม่มีอะไรให้เลื่อน */
+.landing-dock__bar {
+  @apply pointer-events-auto flex h-full w-full max-w-md items-stretch rounded-full p-[3px];
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.landing-dock__bar::-webkit-scrollbar {
+  display: none;
+}
+
 .landing-dock__list {
-  @apply mx-auto flex max-w-page flex-wrap gap-2;
+  @apply flex w-full items-stretch gap-0.5;
+}
+
+.landing-dock__list > li {
+  @apply flex flex-1;
+}
+
+/* ลิงก์ของแถบทางลัด */
+.landing-jump {
+  @apply relative inline-flex min-h-tap w-full items-center justify-center whitespace-nowrap rounded-full px-2.5 text-sm font-medium text-slate-200 no-underline transition-colors duration-fast;
+}
+
+.landing-jump:hover {
+  @apply bg-glass-fill text-white;
+}
+
+/* ส่วนที่ผู้ใช้อยู่ตอนนี้: ตัวหนา สีขาว มีขีดไล่สีใต้ชื่อ และมีแผ่นเน้นรองอยู่ข้างหลัง (.landing-dock__marker)
+   ตอนชี้ไม่เติมพื้นของลิงก์ซ้อนบนแผ่นเน้นอีกชั้น เพราะสองชั้นรวมกันสว่างเกินกว่าที่ตัวอักษรสีขาวจะอ่านได้ชัด */
+.landing-jump[aria-current],
+.landing-jump[aria-current]:hover {
+  @apply bg-transparent font-semibold text-white;
+}
+
+.landing-jump[aria-current]::after {
+  content: '';
+  @apply pointer-events-none absolute h-0.5 w-5 rounded-full;
+  bottom: 0.375rem;
+  background-image: linear-gradient(90deg, theme('colors.primary.300'), theme('colors.cta.300'));
+}
+
+/* กรอบโฟกัสวาดด้านในของลิงก์ มิฉะนั้นถูกขอบของแถบตัด */
+.landing-jump:focus-visible {
+  outline-offset: -3px;
+}
+
+/* แผ่นเน้นชิ้นเดียวที่เลื่อนไปอยู่ใต้ลิงก์ของส่วนที่ผู้ใช้อยู่ ตำแหน่งและความกว้างมาจาก SectionDock.tsx
+   z-index ติดลบ: อยู่เหนือพื้นของแถบ แต่อยู่ใต้ตัวอักษรของลิงก์ */
+.landing-dock__marker {
+  @apply pointer-events-none absolute left-0 rounded-full bg-glass-fill-hover;
+  z-index: -1;
+  top: 3px;
+  bottom: 3px;
+  width: var(--dock-marker-width, 0px);
+  opacity: var(--dock-marker-opacity, 0);
+  transform: translateX(var(--dock-marker-x, 0px));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28);
 }
 
 @media screen(md) {
   .landing-dock {
-    @apply mx-auto -mt-7 w-fit rounded-full border border-line p-1.5 shadow-raised;
+    top: calc(var(--header-height) + 0.75rem);
+    height: 3.5rem;
+    margin-top: -1.75rem;
+    margin-bottom: -1.75rem;
+  }
+
+  .landing-dock__bar {
+    @apply w-auto max-w-none p-1.5;
   }
 
   .landing-dock__list {
-    @apply flex-nowrap gap-1;
+    @apply gap-1;
   }
 
-  .landing-dock .landing-jump {
-    @apply border-transparent;
+  .landing-dock__list > li {
+    flex: none;
+  }
+
+  .landing-jump {
+    @apply px-4;
+  }
+
+  .landing-dock__marker {
+    top: 0.375rem;
+    bottom: 0.375rem;
   }
 }
 
 /* ---------- หัวข้อ ---------- */
 
+/* หัวข้อของแต่ละส่วนวางบนพื้นหลังแสงสีโดยตรง จึงมีเงาเข้มขอบฟุ้งรองอยู่ข้างหลัง (ความทึบอยู่ใน tokens.ts: aurora.scrim)
+   ตัวอักษรอยู่ในเนื้อของเงาซึ่งทึบเต็มค่า ส่วนที่ฟุ้งออกไปเป็นเงาของกล่อง ไม่มีตัวอักษรอยู่ตรงนั้น */
+.landing-head {
+  @apply relative mb-5 w-fit max-w-full md:mb-6;
+  isolation: isolate;
+}
+
+.landing-head::before {
+  content: '';
+  @apply pointer-events-none absolute rounded-3xl;
+  z-index: -1;
+  inset: -0.625rem -1rem;
+  background-color: theme('colors.aurora.scrim');
+  box-shadow: 0 0 2rem 1rem theme('colors.aurora.scrim');
+}
+
 .landing-eyebrow {
-  @apply mb-1 flex items-center gap-2 text-sm font-semibold text-primary-700;
+  @apply mb-1 flex items-center gap-2 text-sm font-semibold text-primary-300;
 }
 
 /* ขีดไล่สีนำหน้าคำกำกับ */
@@ -379,22 +669,12 @@
 }
 
 .landing-title {
-  @apply text-2xl font-bold md:text-3xl;
+  @apply text-2xl font-bold text-white md:text-3xl;
   letter-spacing: -0.01em;
-  /* เลื่อนมาที่หัวข้อแล้วเว้นระยะจากขอบบนของจอ ให้เห็นคำกำกับที่อยู่เหนือหัวข้อครบทั้งบรรทัด
-     และไม่ถูกแถบความคืบหน้าที่ขอบบนของจอทับ */
-  scroll-margin-top: 3.75rem;
-}
-
-@media screen(md) {
-  /* จอกว้าง: ระยะนี้นับต่อจากแถบบนที่ตรึงไว้ ซึ่งเผื่อที่ให้คำกำกับไว้แล้ว */
-  .landing-title {
-    scroll-margin-top: 1.5rem;
-  }
 }
 
 .landing-lead {
-  @apply mt-2 max-w-[62ch] text-ink-soft md:text-lg;
+  @apply mt-2 max-w-[62ch] text-slate-200 md:text-lg;
 }
 
 /* ---------- ปุ่มและลิงก์ ---------- */
@@ -435,102 +715,248 @@
   border-color: rgb(255 255 255 / 0.5);
 }
 
-/* ทางลัดไปส่วนอื่นของหน้า */
-.landing-jump {
-  @apply inline-flex min-h-tap items-center rounded-full border border-slate-300 bg-white px-4 text-sm font-medium text-ink no-underline transition-colors duration-fast;
+/* ปุ่มรองที่วางบนพื้นหลังแสงสีโดยตรง: ตัวปุ่มเป็นแผ่นกระจกฝ้าแผ่นเล็ก */
+.landing-cta--frost {
+  @apply relative border-frost-line text-white shadow-none;
+  background-color: theme('colors.frost.tint');
+  -webkit-backdrop-filter: blur(16px) saturate(theme('backdropSaturate.frost'));
+  backdrop-filter: blur(16px) saturate(theme('backdropSaturate.frost'));
 }
 
-.landing-jump:hover {
-  @apply border-primary-600 bg-primary-50 text-primary-800;
+.landing-cta--frost:hover {
+  @apply text-white;
+  background-image: linear-gradient(theme('colors.frost.fill'), theme('colors.frost.fill'));
+  border-color: rgb(255 255 255 / 0.4);
 }
 
-/* ---------- ห้อง ขั้นตอน และจุดเด่น ---------- */
+/* ปุ่มรองที่อยู่ในการ์ดกระจกฝ้า */
+.landing-btn-frost {
+  @apply border-frost-line bg-frost-fill text-white shadow-none;
+}
 
+.landing-btn-frost:hover {
+  @apply bg-frost-fill-hover text-white;
+  border-color: rgb(255 255 255 / 0.4);
+}
+
+/* ---------- ชิ้นส่วนของแอปเมื่ออยู่บนกระจกฝ้า ---------- */
+
+/* ป้ายอุปกรณ์ของห้อง */
+.landing-flow .tag {
+  @apply bg-frost-fill text-slate-100;
+}
+
+/* ปุ่มคีย์บอร์ดของชื่อห้อง: ปุ่มกระจก ขอบบนรับแสง ขอบล่างเป็นเงา */
+.landing-flow .keycap {
+  @apply border border-frost-line bg-frost-fill-hover;
+  box-shadow:
+    inset 0 -4px 0 rgb(2 6 23 / 0.4),
+    inset 0 1px 0 rgb(255 255 255 / 0.3);
+}
+
+/* ---------- ห้อง ---------- */
+
+/* ลำดับในโค้ด: หัวข้อ → รายการห้อง → กล่องปุ่มจอง มือถือเรียงตามนั้น
+   จอกว้างย้ายกล่องปุ่มจองขึ้นไปอยู่ข้างหัวข้อ ทั้งส่วนจึงพอดีหนึ่งจอ
+   (การ์ดห้องไม่มีสิ่งที่รับโฟกัส ลำดับของการกด Tab จึงยังตรงกับที่เห็น) */
+.landing-rooms-layout {
+  @apply grid gap-5;
+}
+
+.landing-rooms-layout > .landing-head {
+  @apply mb-0;
+}
+
+.landing-rooms {
+  @apply grid gap-4 sm:grid-cols-2 md:gap-5 lg:grid-cols-4;
+}
+
+.landing-callout {
+  @apply flex flex-col gap-3 rounded-xl p-4;
+}
+
+@media screen(md) {
+  .landing-rooms-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 19rem);
+    align-items: end;
+    column-gap: 2rem;
+  }
+
+  .landing-rooms-layout > .landing-rooms {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .landing-rooms-layout > .landing-callout {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
+
+/* การ์ดห้อง: ภาพอยู่บนและเนื้อหาอยู่ล่าง (แท็บเล็ตวางภาพทางซ้ายด้วยคลาสใน JSX)
+   ตัดภาพที่มุมโค้งของการ์ดด้วย clip เหตุผลเดียวกับ .landing ด้านบน */
 .landing-room {
-  @apply flex w-full flex-col rounded-lg border border-line bg-white shadow-card transition-[box-shadow,border-color] duration-enter;
+  @apply flex w-full flex-col rounded-xl;
   overflow: hidden;
   overflow: clip;
 }
 
-/* การ์ดห้องเด่นขึ้นเมื่อชี้ เฉพาะอุปกรณ์ที่ชี้ได้จริง (การยกตัวของการ์ดอยู่ใน landing-effects.css) */
-@media (hover: hover) {
-  .landing-room:hover {
-    @apply border-primary-300 shadow-raised;
+/* เนื้อหาอยู่เหนือแสงที่ตามตัวชี้ แสงจึงส่องพื้นของการ์ดโดยไม่ทับตัวอักษร */
+.landing-room__body {
+  @apply relative flex min-w-0 flex-1 flex-col gap-3 p-4;
+  z-index: 1;
+}
+
+/* แสงบนการ์ดห้องตอนชี้ (แนว Magic Card / Card Spotlight): แสงจาง ๆ บนพื้นของการ์ด กับเส้นแสงที่ขอบการ์ด
+   ตอนอยู่นิ่งแสงอยู่กลางขอบบนของการ์ด เมื่อหน้าเปิดภาพเคลื่อนไหว แสงตามตัวชี้ (landing-effects.css)
+   ความทึบสูงสุดของแสงบนพื้นการ์ดอยู่ใน tokens.ts (frost.spotlight) */
+.landing-spot__light {
+  @apply pointer-events-none absolute inset-0 rounded-[inherit] opacity-0;
+  background-image: radial-gradient(18rem circle at 50% 0%, theme('colors.frost.spotlight'), transparent 70%);
+}
+
+@supports ((-webkit-mask-composite: xor) or (mask-composite: exclude)) {
+  .landing-spot__light::before {
+    content: '';
+    @apply absolute inset-0 rounded-[inherit];
+    padding: 1.5px;
+    background-image: radial-gradient(
+      14rem circle at 50% 0%,
+      theme('colors.primary.300'),
+      theme('colors.cta.300') 45%,
+      transparent 75%
+    );
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    mask-composite: exclude;
   }
+}
+
+/* เฉพาะอุปกรณ์ที่ชี้ได้จริง */
+@media (hover: hover) {
+  .landing-spot:hover .landing-spot__light {
+    @apply opacity-100;
+  }
+}
+
+/* ---------- ขั้นตอนและจุดเด่น ---------- */
+
+/* สามขั้นเรียงเป็นเส้นเวลาในแผ่นกระจกแผ่นเดียว */
+.landing-steps {
+  @apply flex flex-col rounded-xl p-1.5 sm:px-2.5;
 }
 
 .landing-step {
-  @apply relative flex gap-4 rounded-lg border border-line bg-canvas p-4 sm:p-5 md:flex-col md:gap-3;
+  @apply relative flex gap-4 p-3;
 }
 
-/* เส้นเชื่อมไปขั้นถัดไป ลากในช่องว่างระหว่างการ์ด: แนวตั้งบนมือถือ แนวนอนบนจอกว้าง
-   ตำแหน่งคิดจากระยะขอบในของการ์ดบวกครึ่งหนึ่งของวงเลข (1.25rem) */
+/* เส้นเชื่อมไปขั้นถัดไป ลากจากใต้วงเลขของขั้นนี้ถึงเหนือวงเลขของขั้นถัดไป
+   ตำแหน่งคิดจากระยะขอบในของแถว (0.75rem) บวกครึ่งหนึ่งของวงเลข (1.25rem) */
 .landing-step:not(:last-child)::after {
   content: '';
-  @apply pointer-events-none absolute top-full h-4 w-0.5;
-  left: calc(1rem + 1.25rem - 1px);
+  @apply pointer-events-none absolute w-0.5 rounded-full;
+  left: calc(0.75rem + 1.25rem - 1px);
+  top: calc(0.75rem + 2.5rem + 0.25rem);
+  bottom: -0.5rem;
   background-image: linear-gradient(180deg, theme('colors.primary.400'), theme('colors.cta.400'));
-}
-
-@media screen(sm) {
-  .landing-step:not(:last-child)::after {
-    left: calc(1.25rem + 1.25rem - 1px);
-  }
-}
-
-@media screen(md) {
-  .landing-step:not(:last-child)::after {
-    @apply left-full h-0.5 w-5;
-    top: calc(1.25rem + 1.25rem - 1px);
-    background-image: linear-gradient(90deg, theme('colors.primary.400'), theme('colors.cta.400'));
-  }
+  transform-origin: center top;
 }
 
 .landing-step__number {
   @apply flex h-10 w-10 flex-none items-center justify-center rounded-full text-lg font-bold tabular-nums text-white;
   background-image: linear-gradient(135deg, theme('colors.primary.700'), theme('colors.cta.700'));
+  box-shadow:
+    0 0 0 4px rgb(255 255 255 / 0.07),
+    0 8px 20px -8px rgb(16 185 129 / 0.7);
 }
 
 .landing-feature {
-  @apply relative rounded-lg border border-line bg-white p-4 shadow-card sm:p-5;
-  overflow: hidden;
-  overflow: clip;
-}
-
-/* แถบไล่สีที่ขอบบนของการ์ดจุดเด่น */
-.landing-feature::before {
-  content: '';
-  @apply absolute inset-x-0 top-0 h-1;
-  background-image: linear-gradient(90deg, theme('colors.primary.500'), theme('colors.cta.500'));
+  @apply rounded-xl p-4;
 }
 
 .landing-feature__icon {
-  @apply flex h-11 w-11 items-center justify-center rounded border border-primary-200 bg-primary-50 text-primary-800;
+  @apply flex h-11 w-11 items-center justify-center rounded-lg border border-frost-line bg-frost-fill text-primary-300;
+}
+
+/* ---------- กรอบกระจกของภาพบรรยากาศและแผนที่ ---------- */
+
+.landing-frame {
+  @apply rounded-2xl p-1.5;
+}
+
+.landing-frame__photo {
+  @apply rounded-xl;
+}
+
+@media screen(md) {
+  /* สองแถวของภาพรวมกับหัวข้อ ระยะบนของส่วน และช่องไฟ ต้องพอดีความสูงที่มองเห็น
+     (หัก 19.5rem = ระยะบนของส่วน หัวข้อสามบรรทัด ช่องไฟ และกรอบของภาพ) แต่ไม่เตี้ยหรือสูงจนภาพเสียสัดส่วน */
+  .landing-frame__photo {
+    height: 14rem;
+    height: clamp(9rem, calc((100vh - var(--header-height) - 19.5rem) / 2), 22rem);
+    height: clamp(9rem, calc((100svh - var(--header-height) - 19.5rem) / 2), 22rem);
+  }
 }
 
 /* ---------- ที่ตั้งและแผนที่ ---------- */
 
 .landing-info__icon {
-  @apply flex h-10 w-10 flex-none items-center justify-center rounded-full bg-primary-50 text-primary-800;
+  @apply flex h-10 w-10 flex-none items-center justify-center rounded-full border border-frost-line bg-frost-fill text-primary-300;
 }
 
-/* กรอบของแผนที่: สัดส่วนตายตัว หน้าจึงไม่ขยับตอนแผนที่โหลดเสร็จ
-   บนมือถือไม่ให้สูงเกินครึ่งจอ เพราะแผนที่รับการลากนิ้วไว้เอง ต้องเหลือที่นอกแผนที่ให้เลื่อนหน้าต่อได้
-   บนเดสก์ท็อปสูงเท่าการ์ดข้อมูลที่อยู่ข้างกัน */
+/* แผนที่ในกรอบกระจก: สัดส่วนตายตัวบนมือถือ หน้าจึงไม่ขยับตอนแผนที่โหลดเสร็จ
+   และไม่สูงเกินครึ่งจอ เพราะแผนที่รับการลากนิ้วไว้เอง ต้องเหลือที่นอกแผนที่ให้เลื่อนหน้าต่อได้
+   จอกว้างสูงเท่าการ์ดข้อมูลที่อยู่ข้างกัน */
 .landing-map {
-  @apply relative aspect-[4/3] overflow-hidden rounded-lg border border-line bg-surface-muted shadow-card md:aspect-[16/9] lg:aspect-auto lg:min-h-[26rem];
+  @apply relative aspect-[4/3] overflow-hidden rounded-xl bg-slate-900 md:aspect-auto md:h-full md:min-h-[20rem];
 }
 
 .landing-map__placeholder {
-  @apply absolute inset-0 flex flex-col items-center justify-center gap-2 p-6 text-center text-sm text-ink-soft;
+  @apply absolute inset-0 flex flex-col items-center justify-center gap-2 p-6 text-center text-sm text-slate-200;
+}
+
+/* แผ่นใสกันล้อเมาส์บนแผนที่ (เหตุผลอยู่ใน ShopMap.tsx) ซ่อนไว้เป็นค่าเริ่มต้น
+   แสดงเฉพาะเมื่อหน้าแรกเปิดการสแนปอยู่ และอุปกรณ์ชี้ได้ละเอียดแบบเมาส์ */
+.landing-map__guard {
+  @apply absolute inset-0 hidden cursor-pointer items-start justify-start p-3;
+}
+
+/* ป้ายบอกวิธีใช้: กระจกรมควันแผ่นเล็ก อ่านได้ไม่ว่าแผนที่ข้างหลังจะสว่างแค่ไหน */
+.landing-map__hint {
+  @apply inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium text-white;
+  background-color: theme('colors.glass.tint');
+  border: 1px solid theme('colors.glass.line');
+  -webkit-backdrop-filter: blur(10px) saturate(160%);
+  backdrop-filter: blur(10px) saturate(160%);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .landing[data-motion='on'] .landing-map__guard {
+    @apply flex;
+  }
 }
 
 /* ---------- แถบปิดท้าย ---------- */
 
+/* สูงเต็มพื้นที่ที่มองเห็นทุกขนาดจอ: มือถือหักแถบเมนูล่าง จอกว้างหักแถบบน (กำหนดคู่กับ .landing-panel ด้านบน) */
 .landing-closing {
-  @apply relative isolate bg-slate-950 text-white;
+  @apply relative isolate flex flex-col justify-center bg-slate-950 text-white;
   overflow: hidden;
   overflow: clip;
+  min-height: calc(100vh - var(--tabbar-height));
+  min-height: calc(100svh - var(--tabbar-height));
+}
+
+@media screen(md) {
+  .landing-closing {
+    min-height: calc(100vh - var(--header-height));
+    min-height: calc(100svh - var(--header-height));
+  }
 }
 
 .landing-closing__media {
@@ -551,7 +977,7 @@
 }
 
 .landing-closing__layout {
-  @apply relative z-10 flex justify-center py-14 md:py-24;
+  @apply relative z-10 flex justify-center py-14 md:py-20;
 }
 
 .landing-closing__card {
@@ -568,4 +994,18 @@
 
 .landing-closing__actions {
   @apply flex w-full flex-col justify-center gap-3 xs:w-auto xs:flex-row xs:flex-wrap;
+}
+
+/* ---------- หมายเหตุของต้นแบบ ---------- */
+
+.landing-note {
+  @apply border-t border-glass-line bg-slate-950 text-slate-300;
+}
+
+.landing-note a {
+  @apply text-primary-300;
+}
+
+.landing-note a:hover {
+  @apply text-primary-200;
 }

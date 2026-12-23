@@ -23,10 +23,13 @@ const GALLERY: Array<{ photo: PhotoName; className: string; sizes: string }> = [
   { photo: 'space-long-table', ...WIDE },
 ];
 
-/** ภาพบรรยากาศ จัดเป็นตาราง ไม่มีภาพเลื่อนอัตโนมัติ (ภาพขยับตามการเลื่อนของผู้ใช้เท่านั้น) */
+/**
+ * ภาพบรรยากาศ จัดเป็นตาราง ไม่มีภาพเลื่อนอัตโนมัติ (ภาพขยับตามการเลื่อนของผู้ใช้เท่านั้น)
+ * แต่ละภาพอยู่ในกรอบกระจก จอกว้างกำหนดความสูงของแถวจากความสูงของจอ ทั้งส่วนจึงพอดีหนึ่งจอ (landing.css)
+ */
 export function GallerySection() {
   return (
-    <section className="landing-section landing-section--card" aria-labelledby={sectionTitleId('gallery')}>
+    <section className="landing-panel" data-landing-panel="gallery" aria-labelledby={sectionTitleId('gallery')}>
       <div className="landing-container">
         <SectionHeader
           section="gallery"
@@ -36,11 +39,11 @@ export function GallerySection() {
         />
         <ul className="grid grid-cols-2 gap-3 md:grid-cols-12 md:gap-4">
           {GALLERY.map((item) => (
-            <li key={item.photo} className={cx('landing-unveil min-w-0', item.className)}>
+            <li key={item.photo} className={cx('landing-frost landing-frame landing-unveil min-w-0', item.className)}>
               <PhotoFrame
                 name={item.photo}
                 sizes={item.sizes}
-                className="landing-photo--pan aspect-[3/2] rounded-lg md:aspect-auto md:h-72 lg:h-80"
+                className="landing-frame__photo landing-photo--pan aspect-[3/2] md:aspect-auto"
               />
             </li>
           ))}

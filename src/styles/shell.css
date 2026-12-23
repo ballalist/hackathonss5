@@ -190,6 +190,99 @@ html {
   }
 }
 
+/* ---------- หน้าแรก: แถบของแอปเป็นแผ่นกระจกรมควัน ----------
+   หน้าแรกเป็นโทนเข้มทั้งหน้า (landing.css) แถบบนและแถบเมนูล่างจึงเป็นกระจกรมควันแบบเดียวกับแผ่นกระจกบนภาพ
+   เนื้อหาที่เลื่อนผ่านข้างหลังแถบมีภาพถ่ายซึ่งสว่างได้ถึงขาว ความทึบของชั้นสีเข้มจึงใช้ค่าเดียวกัน (tokens.ts: glass)
+   ตอนอยู่ต้นหน้า หลังแถบบนคือพื้นของ .app ซึ่งเป็นสีเข้มเช่นกัน
+
+   มือถือ: แถบบนไม่ตรึงกับจอ ไม่มีอะไรเลื่อนผ่านข้างหลัง จึงเป็นพื้นสีเข้มธรรมดา และต้องไม่ใส่ backdrop-filter
+   เพราะแถบเมนูล่างเป็นลูกของแถบบน องค์ประกอบที่มี backdrop-filter กลายเป็นกรอบอ้างอิงของลูกที่ position: fixed
+   แถบเมนูล่างจะไปเกาะแถบบนแทนขอบล่างของจอ แผ่นกระจกบนมือถือจึงอยู่ที่ตัวแถบเมนูล่างเอง
+   จอกว้าง: แถบบนตรึงกับจอและเมนูอยู่ในแถบบนตามปกติ แถบบนจึงเป็นแผ่นกระจกได้ */
+
+.app--home {
+  @apply bg-slate-950;
+}
+
+/* ช่องของแถบเลื่อนและพื้นที่เลยขอบหน้าใช้สีพื้นของ html (ดู base.css) หน้าแรกจึงเปลี่ยนเป็นสีเข้มตาม และใช้แถบเลื่อนสีเข้ม */
+html:has(.app--home) {
+  background-color: theme('colors.slate.950');
+  scrollbar-color: theme('colors.slate.400') theme('colors.slate.950');
+}
+
+.app--home .app-header {
+  @apply border-glass-line bg-slate-950;
+}
+
+.app--home .app-nav {
+  background-color: theme('colors.glass.tint');
+  border-color: theme('colors.glass.line');
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  backdrop-filter: blur(18px) saturate(170%);
+}
+
+.app--home .app-header :focus-visible {
+  outline-color: theme('colors.white');
+}
+
+.app--home .brand,
+.app--home .brand:hover {
+  @apply text-white;
+}
+
+.app--home .brand__bar {
+  @apply bg-primary-400;
+}
+
+.app--home .app-nav__link {
+  @apply text-slate-200;
+}
+
+.app--home .app-nav__link:hover,
+.app--home .app-nav__link[aria-current='page'] {
+  @apply text-white;
+}
+
+.app--home .app-nav__link[aria-current='page'] .app-nav__icon {
+  @apply bg-glass-fill-hover;
+}
+
+@media screen(md) {
+  .app--home .app-header {
+    background-color: theme('colors.glass.tint');
+    -webkit-backdrop-filter: blur(18px) saturate(170%);
+    backdrop-filter: blur(18px) saturate(170%);
+  }
+
+  /* เมนูอยู่ในแถบบน ซึ่งเป็นกระจกอยู่แล้ว ตัวเมนูจึงไม่มีพื้นของตัวเอง */
+  .app--home .app-nav {
+    @apply bg-transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .app--home .app-nav__link:hover {
+    @apply bg-glass-fill text-white;
+  }
+
+  .app--home .app-nav__link[aria-current='page'] {
+    @apply bg-glass-fill-hover text-white;
+  }
+
+  .app--home .app-nav__link[aria-current='page'] .app-nav__icon {
+    @apply bg-transparent;
+  }
+}
+
+/* ท้ายหน้าของหน้าแรกเป็นสีเข้มต่อจากหมายเหตุของต้นแบบ กล่องเครื่องมือทดสอบยังเป็นกล่องสีอ่อนตามเดิม */
+.app--home .app-footer {
+  @apply border-glass-line bg-slate-950;
+}
+
+.app--home .app-footer__note {
+  @apply text-slate-300;
+}
+
 /* ---------- แถบเวลาจำลอง ---------- */
 
 .clock-notice {
@@ -215,6 +308,10 @@ html {
 .app__main {
   @apply mx-auto w-full max-w-page flex-1 pb-12 pt-5 md:pb-16 md:pt-8;
   padding-inline: var(--gutter);
+  /* ระยะขอบเปลี่ยนเมื่อเข้าหรือออกจากหน้าแรก (.app__main--bleed) และต้องมีผลทันที:
+     เมื่อระบบขอลดการเคลื่อนไหว base.css ตั้ง transition ของทุกชิ้นเป็น 0.01ms ระยะขอบเดิมจึงค้างอยู่อย่างน้อยหนึ่งเฟรม
+     ทำให้ตำแหน่งของส่วนย่อยที่หน้าแรกคำนวณตอนเปิด (เช่น กดย้อนกลับมาที่ #home/rooms) คลาดไปเท่าระยะขอบนั้น */
+  transition-property: none;
 }
 
 /* หน้าแรก: แต่ละส่วนมีพื้นเต็มความกว้างจอ และจัดเนื้อหาให้อยู่ในความกว้างของหน้าเอง (ดู landing.css) */
