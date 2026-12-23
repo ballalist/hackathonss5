@@ -1,7 +1,8 @@
-import { type FormEvent, type RefObject, useMemo, useRef, useState } from 'react';
+import { type FormEvent, type RefObject, useMemo, useState } from 'react';
 import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
 import { Field, FieldErrors } from '../../components/Field';
+import { useFeedbackFocus } from '../../components/useFeedbackFocus';
 import { findRoom, rooms } from '../../data/rooms';
 import { businessRules } from '../../domain/businessRules';
 import {
@@ -58,7 +59,7 @@ export function DetailsStep({ headingRef }: { headingRef: RefObject<HTMLHeadingE
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [failure, setFailure] = useState<ApiError | null>(null);
-  const feedbackRef = useRef<HTMLDivElement>(null);
+  const { feedbackRef, focusFeedback } = useFeedbackFocus();
 
   const room = draft.roomId ? findRoom(draft.roomId) : undefined;
   const selection = toConfirmedSelection(draft.selection);
@@ -107,7 +108,6 @@ export function DetailsStep({ headingRef }: { headingRef: RefObject<HTMLHeadingE
   const markTouched = (field: FieldKey) => setTouched((previous) => ({ ...previous, [field]: true }));
   const updateCustomer = (patch: Partial<CustomerContact>) =>
     updateDraft({ customer: { ...draft.customer, ...patch } });
-  const focusFeedback = () => requestAnimationFrame(() => feedbackRef.current?.focus());
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();

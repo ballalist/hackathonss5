@@ -1,9 +1,10 @@
-import { type FormEvent, useMemo, useRef, useState } from 'react';
+import { type FormEvent, useMemo, useState } from 'react';
 import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
 import { Field, FieldErrors } from '../../components/Field';
 import { Keycap } from '../../components/Keycap';
 import { Modal } from '../../components/Modal';
+import { useFeedbackFocus } from '../../components/useFeedbackFocus';
 import { rooms } from '../../data/rooms';
 import {
   businessRules,
@@ -69,7 +70,7 @@ export function CreateBookingDialog({ initialDate, actor, onClose, onCreated }: 
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
-  const feedbackRef = useRef<HTMLDivElement>(null);
+  const { feedbackRef, focusFeedback } = useFeedbackFocus();
 
   const search = useRoomSearch(selection, attendeeCount);
   const selectedResult = search.results.find((result) => result.room.id === roomId);
@@ -105,7 +106,7 @@ export function CreateBookingDialog({ initialDate, actor, onClose, onCreated }: 
     setHasSubmitted(true);
     setErrorMessage('');
     if (issues.length > 0) {
-      requestAnimationFrame(() => feedbackRef.current?.focus());
+      focusFeedback();
       return;
     }
 
@@ -120,7 +121,7 @@ export function CreateBookingDialog({ initialDate, actor, onClose, onCreated }: 
     } catch (error) {
       setErrorMessage(toApiError(error).message);
       setIsSaving(false);
-      requestAnimationFrame(() => feedbackRef.current?.focus());
+      focusFeedback();
     }
   }
 

@@ -60,6 +60,24 @@ export async function searchRooms(page, { date, startMinute, durationMinutes, at
   await replaceText(page, '#search-attendees', String(attendees));
 }
 
+/**
+ * ข้อความแจ้งของฟอร์มขึ้น ได้โฟกัส และอยู่ในจอ
+ * บนมือถือข้อความอยู่เหนือปุ่มส่งเกินหนึ่งจอ ถ้าโฟกัสไม่ย้ายไป ผู้ใช้จะเห็นแค่ปุ่มที่กดแล้วไม่มีอะไรเกิดขึ้น
+ */
+export function waitForFormFeedback(page, text) {
+  return waitUntil(
+    page,
+    `โฟกัสและหน้าจออยู่ที่ข้อความ "${text}"`,
+    (expected) => {
+      const box = document.activeElement;
+      if (!box?.matches('.feedback-slot') || !box.innerText.includes(expected)) return false;
+      const { top } = box.getBoundingClientRect();
+      return top >= 0 && top < window.innerHeight;
+    },
+    text,
+  );
+}
+
 export function availabilityOf(page, roomId) {
   return page.$eval(`${roomCard(roomId)} .availability`, (element) => element.innerText.trim());
 }

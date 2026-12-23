@@ -35,6 +35,7 @@ import {
   SUBMIT_REQUEST,
   visibleStaffContent,
   waitForBookingRow,
+  waitForFormFeedback,
 } from './steps.mjs';
 
 /** รายการในข้อมูลตัวอย่าง (src/data/seedBookings.ts) ที่แต่ละขั้นใช้ */
@@ -792,7 +793,7 @@ async function customerBooksRoom(run) {
 
   await run.check('ส่งฟอร์มว่าง: สรุปข้อผิดพลาด ลิงก์พาไปช่องที่ผิด และช่องมี aria-invalid', async () => {
     await click(page, SUBMIT_REQUEST);
-    await waitForText(page, 'แก้ไข 3 จุดก่อนส่งคำขอ', '.details-form');
+    await waitForFormFeedback(page, 'แก้ไข 3 จุดก่อนส่งคำขอ');
     for (const id of ['booking-name', 'booking-phone', 'booking-terms']) {
       await waitForSelector(page, `#${id}[aria-invalid="true"]`);
     }
@@ -816,7 +817,7 @@ async function customerBooksRoom(run) {
     await armDemoEvent(page, 'demo-fail');
     await click(page, SUBMIT_REQUEST);
     await waitForText(page, 'กำลังส่งคำขอ', SUBMIT_REQUEST);
-    await waitForText(page, 'ส่งคำขอไม่สำเร็จ ข้อมูลที่กรอกยังอยู่ครบ', '.details-form');
+    await waitForFormFeedback(page, 'ส่งคำขอไม่สำเร็จ ข้อมูลที่กรอกยังอยู่ครบ');
     const keptName = await page.$eval('#booking-name', (input) => input.value);
     assert(keptName === WEB_CUSTOMER.name, 'ข้อมูลที่กรอกหายหลังส่งไม่สำเร็จ');
   });
@@ -824,7 +825,7 @@ async function customerBooksRoom(run) {
   await run.check('มีลูกค้าอีกรายจองตัดหน้า: ระบบตรวจซ้ำตอนบันทึก ไม่ให้จองซ้อน และพากลับไปเลือกใหม่', async () => {
     await armDemoEvent(page, 'demo-race');
     await click(page, SUBMIT_REQUEST);
-    await waitForText(page, 'ห้องนี้เพิ่งถูกจองไปแล้ว', '.details-form');
+    await waitForFormFeedback(page, 'ห้องนี้เพิ่งถูกจองไปแล้ว');
     await run.capture('details-conflict');
     await clickButton(page, 'เลือกเวลาหรือห้องใหม่', '.details-form');
     await waitForText(page, 'ว่าง 1 จาก 4 ห้อง', '#results-heading');
@@ -1064,7 +1065,7 @@ async function staffHandlesBookings(run) {
     await clickButton(page, 'บันทึกการจองใหม่', '.staff-head');
     await waitForSelector(page, `${DIALOG} #create-date`);
     await click(page, DIALOG_SUBMIT);
-    await waitForText(page, 'จุดก่อนบันทึก', DIALOG);
+    await waitForFormFeedback(page, 'จุดก่อนบันทึก');
     await setDate(page, '#create-date', SCENARIO.tomorrow);
     await page.select('#create-start', String(MINUTE.fourteen));
     await page.select('#create-duration', '60');
