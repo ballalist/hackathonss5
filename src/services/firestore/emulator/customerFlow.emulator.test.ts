@@ -95,6 +95,18 @@ describe('ลูกค้าหลายคนใช้ข้อมูลจร�
     expect(await storedCells()).toEqual(['13:00', '13:15', '13:30', '13:45', '14:00']);
   });
 
+  it('ห้าคนจองห้องเดียวกันคนละช่วงพร้อมกัน ได้ห้องครบทุกคน', async () => {
+    const starts = ['09:00', '10:30', '12:00', '13:30', '15:00'];
+    const shops = starts.map((start) => openShop(`customer-${start}`));
+    await Promise.all(shops.map(untilReady));
+
+    const outcomes = await Promise.allSettled(
+      shops.map((shop, index) => shop.gateway.createBooking(bookingRequest({ start: starts[index] }), CUSTOMER)),
+    );
+    expect(outcomes.filter((outcome) => outcome.status === 'rejected')).toEqual([]);
+    expect(await storedBookings()).toHaveLength(starts.length);
+  });
+
   it('คำขอที่ซ้อนกันบางส่วนจำนวนมากพร้อมกัน ไม่มีรายการที่บันทึกแล้วขัดกันเอง', async () => {
     const shops = Array.from({ length: 6 }, (_, index) => openShop(`customer-${index}`));
     await Promise.all(shops.map(untilReady));

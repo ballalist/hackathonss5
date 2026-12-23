@@ -40,6 +40,13 @@ const FAILURE_DIR = path.join(ROOT, 'test-output');
 const PREVIEW_PORT = 4317;
 const VERSION_TIMEOUT_MS = 15_000;
 
+/**
+ * back/forward cache ของเบราว์เซอร์เก็บหน้าที่เพิ่งออกไว้ทั้งหน้า รวมถึงสายที่หน้านั้นเปิดฟังฐานข้อมูลอยู่
+ * ชุดทดสอบเปิดหน้าใหม่ถี่มาก ตัวจำลอง Firestore ใช้ HTTP/1.1 ซึ่งเบราว์เซอร์เปิดได้ครั้งละ 6 สายต่อ host
+ * สายที่ค้างจึงเต็มโควตาจนหน้าถัดไปรอนานเป็นนาที (ฐานข้อมูลจริงใช้ HTTP/2 ทุกคำขอใช้สายเดียวกัน ไม่มีเพดานนี้)
+ */
+const NO_KEPT_PAGES = '--disable-features=BackForwardCache';
+
 const GOOGLE_MAPS_URL = 'https://www.google.com/maps';
 const MAP_STAND_IN = `<!doctype html>
 <html lang="th">
@@ -215,7 +222,7 @@ async function main() {
       executablePath: findBrowser(),
       headless: true,
       // เครื่องของ CI ไม่มี sandbox ของระบบให้ Chrome ใช้
-      args: ['--no-first-run', '--force-color-profile=srgb', ...(process.env.CI ? ['--no-sandbox'] : [])],
+      args: ['--no-first-run', '--force-color-profile=srgb', NO_KEPT_PAGES, ...(process.env.CI ? ['--no-sandbox'] : [])],
     });
     browserVersion = await browser.version();
     if (database) sharedRun = await runSharedData(browser, baseUrl, database, screenshotDir);
