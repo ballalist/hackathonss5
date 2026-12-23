@@ -1,4 +1,4 @@
-# ตรวจโค้ดและ build ครั้งเดียว → ขึ้นไฟล์ชุดนั้นไป Firebase Hosting → ตรวจเว็บจริง
+# ทดสอบฐานข้อมูล · ตรวจโค้ดและ build ครั้งเดียว → ขึ้นไฟล์ชุดนั้นไป Firebase Hosting → ตรวจเว็บจริง
 # คำอธิบายแต่ละขั้นและวิธีตั้งค่าอยู่ที่ docs/deployment.md
 name: CI/CD
 
@@ -23,6 +23,8 @@ concurrency:
 env:
   # รุ่นของ Firebase CLI ที่ใช้ทั้งกับตัวจำลองและขั้นขึ้นระบบ
   FIREBASE_TOOLS_VERSION: 16.0.1
+  # โปรเจกต์ตัวอย่างของตัวจำลอง (ชื่อขึ้นต้นด้วย demo-) จึงไม่ต้องเข้าสู่ระบบและไม่แตะโปรเจกต์จริง
+  EMULATOR_PROJECT: demo-ss4-bond
 
 jobs:
   database:
@@ -43,9 +45,10 @@ jobs:
       - name: รันชุดทดสอบฐานข้อมูลโดยใช้ firestore.rules ของ repo
         # ตัวจำลองต้องใช้ Java 21 ขึ้นไป ซึ่งมีติดตั้งในเครื่องของ GitHub อยู่แล้ว
         run: |
+          set -o pipefail
           export JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH"
           npx --yes "firebase-tools@${FIREBASE_TOOLS_VERSION}" emulators:exec --only firestore \
-            --project demo-ss4-bond "npm run test:emulator" 2>&1 | tee "$RUNNER_TEMP/database-tests.log"
+            --project "$EMULATOR_PROJECT" "npm run test:emulator" 2>&1 | tee "$RUNNER_TEMP/database-tests.log"
 
       - name: แสดงผลในหน้าสรุปของ run
         if: ${{ !cancelled() }}
@@ -60,7 +63,7 @@ jobs:
   verify:
     name: ตรวจโค้ด ทดสอบ และ build
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       # ที่อยู่ของตัวจำลอง Firebase Hosting ตามค่า emulators ใน firebase.json
       EMULATOR_URL: http://127.0.0.1:5000
@@ -86,23 +89,31 @@ jobs:
         env:
           APP_VERSION: ${{ github.ref_name }}.${{ github.run_number }}
           APP_COMMIT: ${{ github.sha }}
+          APP_DATABASE: firestore
 
-      - name: เปิดตัวจำลอง Firebase Hosting ด้วย firebase.json ของ repo
-        # ใช้โปรเจกต์ตัวอย่าง (ชื่อขึ้นต้นด้วย demo-) จึงไม่ต้องเข้าสู่ระบบและไม่แตะโปรเจกต์จริง
+      - name: เปิดตัวจำลองของ Firebase (Hosting, Authentication และ Firestore) ด้วยค่าของเว็บจริง
         run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH"
+          node scripts/emulator-config.mjs
           nohup npx --yes "firebase-tools@${FIREBASE_TOOLS_VERSION}" emulators:start \
-            --only hosting --project demo-ss4-bond > "$RUNNER_TEMP/hosting-emulator.log" 2>&1 &
+            --config firebase.emulator.json --only hosting,auth,firestore \
+            --project "$EMULATOR_PROJECT" > "$RUNNER_TEMP/emulators.log" 2>&1 &
 
-      - name: ตรวจด้วยคำขอ HTTP (หน้าเว็บ รุ่น cache และ header ความปลอดภัย)
+      - name: ตรวจด้วยคำขอ HTTP (หน้าเว็บ รุ่น cache header ความปลอดภัย และกติกาของฐานข้อมูล)
         run: node scripts/postdeploy-check.mjs --url "$EMULATOR_URL" --expect-commit "$GITHUB_SHA" --wait 180
 
-      - name: ทดสอบการจองและหน้าพนักงานบนเบราว์เซอร์จริง (desktop และมือถือ)
-        # เปิดผ่านตัวจำลอง หน้าเว็บจึงอยู่ใต้ header ชุดเดียวกับเว็บจริง รวมถึง CSP
+      - name: ทดสอบการจองและหน้าพนักงานบนเบราว์เซอร์จริง (หลายเครื่องพร้อมกัน desktop และมือถือ)
+        # เปิดผ่านตัวจำลอง หน้าเว็บจึงอยู่ใต้ header และกติกาฐานข้อมูลชุดเดียวกับเว็บจริง
         run: node scripts/ui-smoke.mjs --url "$EMULATOR_URL"
 
       - name: แสดง log ของตัวจำลองเมื่อมีขั้นตอนไม่ผ่าน
         if: ${{ failure() }}
-        run: cat "$RUNNER_TEMP/hosting-emulator.log" || true
+        run: tail -c 20000 "$RUNNER_TEMP/emulators.log" || true
+
+      - name: แสดงผลทดสอบหน้าจอในหน้าสรุปของ run
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -f docs/postdeploy/ui-test-results.md ]; then cat docs/postdeploy/ui-test-results.md >> "$GITHUB_STEP_SUMMARY"; fi
 
       - name: เก็บรายงานและภาพหน้าจอของการทดสอบ
         if: ${{ !cancelled() }}
@@ -154,6 +165,10 @@ jobs:
       - name: ติดตั้ง dependency ของชุดทดสอบ
         run: npm ci
 
+      - name: ตรวจว่าฐานข้อมูลจริงใช้กติการุ่นเดียวกับ repo แล้ว
+        # กติกาต้อง publish ก่อนเว็บ เว็บรุ่นที่ต้องใช้กติกาใหม่จึงไม่ขึ้นไปแล้วจองไม่ได้ (วิธี publish อยู่ใน docs/database.md)
+        run: node scripts/database-check.mjs --project "$FIREBASE_PROJECT_ID"
+
       - name: รับไฟล์เว็บชุดที่ผ่านการตรวจแล้ว (ไม่ build ซ้ำ)
         uses: actions/download-artifact@v8
         with:
@@ -177,7 +192,8 @@ jobs:
           node scripts/postdeploy-check.mjs --url "$SITE_URL" --expect-commit "$GITHUB_SHA" \
             --wait 300 --report "$HTTP_REPORT"
 
-      - name: ทดสอบการจองและหน้าพนักงานบนเว็บจริง (desktop และมือถือ)
+      - name: ทดสอบการจองและหน้าพนักงานบนเว็บจริง (หลายเครื่องพร้อมกัน desktop และมือถือ)
+        # ใช้พื้นที่ทดลองที่แยกจากการจองของร้าน
         run: node scripts/ui-smoke.mjs --url "$SITE_URL"
 
       - name: แสดงผลตรวจในหน้าสรุปของ run

@@ -5,26 +5,34 @@
  * แล้วเก็บภาพหน้าจอพร้อมรายงาน ทดสอบได้สองเป้าหมาย:
  *
  *   npm run test:ui
- *     ไฟล์ที่ build แล้วใน dist/  → รายงานที่ docs/ui-test-results.md ภาพที่ docs/screenshots
+ *     ไฟล์ที่ build แล้วใน dist/ (เก็บข้อมูลในเบราว์เซอร์)
+ *     → รายงานที่ docs/ui-test-results.md ภาพที่ docs/screenshots
  *
  *   npm run test:ui:deployed -- --url https://devbond.space      (หรือตั้งตัวแปร TARGET_URL)
- *     เว็บที่ขึ้นระบบแล้ว        → รายงานที่ docs/postdeploy/ui-test-results.md ภาพที่ docs/postdeploy/screenshots
+ *     เว็บที่ขึ้นระบบแล้ว หรือเว็บบนตัวจำลองของ Firebase (เก็บข้อมูลใน Firestore)
+ *     → รายงานที่ docs/postdeploy/ui-test-results.md ภาพที่ docs/postdeploy/screenshots
  *
- * ข้อมูลของเว็บเก็บในเบราว์เซอร์ที่ใช้ทดสอบเท่านั้น การทดสอบเว็บจริงจึงไม่ทิ้งรายการจองไว้ให้ผู้ใช้อื่นเห็น
+ * เว็บที่ใช้ฐานข้อมูลมีเส้นทางทดสอบเพิ่ม: เปิดจากสามเครื่องพร้อมกันแล้วตรวจว่าเห็นข้อมูลชุดเดียวกัน (ui-test/shared-data.mjs)
+ * การทดสอบเว็บจริงใช้พื้นที่ทดลอง (เปิดด้วย ?demoNow=) ซึ่งแยกจากการจองของร้านและถูกลบเองภายใน 7 วัน
+ * จึงไม่ทิ้งรายการจองไว้ให้ร้านหรือลูกค้าเห็น
+ *
  * ต้องมี Microsoft Edge หรือ Google Chrome ในเครื่อง (หรือระบุ BROWSER_PATH) การทดสอบไฟล์ใน dist/ ไม่ต้องต่ออินเทอร์เน็ต
  *
  * แผนที่ Google บนหน้าแรก: ชุดทดสอบไม่เรียก Google จริง แต่ดักคำขอของกรอบแผนที่แล้วตอบด้วยหน้าแทน
  * ผลจึงไม่ขึ้นกับเครือข่ายหรือการเปลี่ยนแปลงของ Google ส่วนที่ยังตรวจอยู่คือหน้าเว็บขอที่อยู่ที่ถูกต้อง
  * และ CSP ของเว็บยอมให้ฝังโดเมนนั้น (ถ้า CSP ไม่ยอม เบราว์เซอร์จะบล็อกก่อนถึงขั้นดักคำขอ และขึ้น error ใน console)
  */
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
 import { preview } from 'vite';
+import { readSiteDatabase } from './firebase-site.mjs';
 import { findBrowser } from './ui-test/browser.mjs';
 import { buildReport } from './ui-test/report.mjs';
-import { SCENARIO, runScenario } from './ui-test/scenario.mjs';
+import { runScenario } from './ui-test/scenario.mjs';
+import { runSharedDataScenario } from './ui-test/shared-data.mjs';
+import { SCENARIO } from './ui-test/steps.mjs';
 import { TestRun } from './ui-test/test-run.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -89,9 +97,11 @@ function closeServer(httpServer) {
   return new Promise((resolve) => httpServer.close(resolve));
 }
 
-async function runViewport(browser, baseUrl, viewport, screenshotDir) {
-  console.log(`\n${viewport.label}`);
-  // context ใหม่ทุกรอบ ข้อมูลในเบราว์เซอร์จึงเริ่มจากรายการตัวอย่างชุดเดิมเสมอ
+/**
+ * เปิดเบราว์เซอร์ที่ไม่มีข้อมูลเดิมเหมือนเครื่องใหม่ (คนละ context ไม่เห็น localStorage และ cookie ของกัน)
+ * ทุกรอบจึงเริ่มจากรายการตัวอย่างชุดเดิมเสมอ
+ */
+async function openDevice(browser, viewport) {
   const context = await browser.createBrowserContext();
   const page = await context.newPage();
   const { width, height, deviceScaleFactor, isMobile, hasTouch } = viewport;
@@ -99,7 +109,12 @@ async function runViewport(browser, baseUrl, viewport, screenshotDir) {
   // ผลทดสอบต้องไม่ขึ้นกับการตั้งค่าของเครื่องที่รัน (เช่น Windows ที่ปิด Animation effects ทำให้เบราว์เซอร์รายงานว่า
   // ผู้ใช้ขอลดการเคลื่อนไหว) จึงกำหนดว่าไม่ได้ขอลด เหมือนผู้ใช้ส่วนใหญ่ ส่วนกรณีที่ขอลดมีรายการตรวจของตัวเองในเส้นทางทดสอบ
   await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
+  return { context, page };
+}
 
+async function runViewport(browser, baseUrl, viewport, screenshotDir) {
+  console.log(`\n${viewport.label}`);
+  const { context, page } = await openDevice(browser, viewport);
   const run = new TestRun({ page, viewport, baseUrl, screenshotDir, failureDir: FAILURE_DIR });
   // ตอบคำขอของกรอบแผนที่ด้วยหน้าแทน คำขออื่นปล่อยผ่านตามปกติ
   // (คำขอที่ค้างตอนหน้าเปลี่ยนไปแล้วตอบไม่ได้ ไม่ถือเป็นข้อผิดพลาดของการทดสอบ)
@@ -112,14 +127,56 @@ async function runViewport(browser, baseUrl, viewport, screenshotDir) {
       request.continue().catch(() => {});
     }
   });
-  page.on('pageerror', (error) => run.consoleErrors.push(error.message));
-  page.on('console', (message) => {
-    if (message.type() === 'error') run.consoleErrors.push(message.text());
-  });
+  run.watchConsole(page);
 
   await runScenario(run);
   await context.close();
   return run;
+}
+
+/**
+ * เว็บที่ใช้ฐานข้อมูล: เปิดจากสามเครื่องพร้อมกัน
+ * บนตัวจำลองใช้ข้อมูลหลักของร้านกับเวลาจริง ส่วนเว็บจริงใช้พื้นที่ทดลอง เพื่อไม่แตะการจองของร้าน
+ */
+async function runSharedData(browser, baseUrl, database, screenshotDir) {
+  const label = 'สามเครื่องพร้อมกัน';
+  console.log(`\n${label}`);
+  const [desktop, mobile] = VIEWPORTS;
+  const booker = await openDevice(browser, mobile);
+  const other = await openDevice(browser, desktop);
+  const staff = await openDevice(browser, desktop);
+  const devices = { booker: booker.page, other: other.page, staff: staff.page };
+  const run = new TestRun({
+    page: devices.booker,
+    otherPages: [devices.other, devices.staff],
+    viewport: { name: 'shared', label },
+    baseUrl,
+    screenshotDir,
+    failureDir: FAILURE_DIR,
+  });
+  Object.values(devices).forEach((page) => run.watchConsole(page));
+
+  const sandbox = !database.isEmulator;
+  await runSharedDataScenario(run, {
+    devices,
+    siteUrl: sandbox ? `${baseUrl}?demoNow=${SCENARIO.demoNow}` : baseUrl,
+    sandbox,
+  });
+  await Promise.all([booker, other, staff].map(({ context }) => context.close()));
+  return run;
+}
+
+/** ฐานข้อมูลที่เว็บเป้าหมายใช้ หรือ null เมื่อเว็บนั้น build ให้เก็บข้อมูลในเบราว์เซอร์ */
+async function findDatabase(version, isDeployed, baseUrl) {
+  if (version?.database !== 'firestore') return null;
+  if (!isDeployed) {
+    throw new Error(
+      'dist/ ชุดนี้ build ให้ใช้ Firestore (APP_DATABASE=firestore) ต้องทดสอบผ่านตัวจำลองของ Firebase ดู docs/database.md',
+    );
+  }
+  const database = await readSiteDatabase(baseUrl);
+  if (!database) throw new Error(`${baseUrl} build ให้ใช้ Firestore แต่ host ไม่ได้บอกโปรเจกต์ Firebase`);
+  return database;
 }
 
 function formatTimestamp(date) {
@@ -142,15 +199,18 @@ async function main() {
     ? null
     : await preview({ root: ROOT, logLevel: 'error', preview: { port: PREVIEW_PORT, open: false } });
   const baseUrl = isDeployed ? targetUrl : server.resolvedUrls.local[0];
-  const target = isDeployed
-    ? { kind: 'deployed', url: targetUrl, version: await readDeployedVersion(targetUrl) }
-    : { kind: 'local' };
+  const version = isDeployed
+    ? await readDeployedVersion(targetUrl)
+    : JSON.parse(readFileSync(path.join(ROOT, 'dist', 'version.json'), 'utf8'));
   if (isDeployed) console.log(`ทดสอบเว็บที่ขึ้นระบบแล้ว: ${targetUrl}`);
 
   const runs = [];
+  let sharedRun = null;
+  let database = null;
   let browser;
   let browserVersion = '';
   try {
+    database = await findDatabase(version, isDeployed, baseUrl);
     browser = await puppeteer.launch({
       executablePath: findBrowser(),
       headless: true,
@@ -158,6 +218,7 @@ async function main() {
       args: ['--no-first-run', '--force-color-profile=srgb', ...(process.env.CI ? ['--no-sandbox'] : [])],
     });
     browserVersion = await browser.version();
+    if (database) sharedRun = await runSharedData(browser, baseUrl, database, screenshotDir);
     for (const viewport of VIEWPORTS) runs.push(await runViewport(browser, baseUrl, viewport, screenshotDir));
   } finally {
     // ปิด server ทดสอบเสมอ แม้เปิดเบราว์เซอร์ไม่ได้ ไม่เช่นนั้นคำสั่งจะค้างแทนที่จะจบด้วย error
@@ -170,11 +231,19 @@ async function main() {
 
   writeFileSync(
     reportPath,
-    buildReport({ runs, browserVersion, scenario: SCENARIO, generatedAt: formatTimestamp(new Date()), target }),
+    buildReport({
+      runs,
+      sharedRun,
+      browserVersion,
+      scenario: SCENARIO,
+      generatedAt: formatTimestamp(new Date()),
+      target: isDeployed ? { kind: 'deployed', url: targetUrl, version, database } : { kind: 'local' },
+    }),
   );
 
-  const failed = runs.flatMap((run) => run.failedChecks.map((item) => `${run.viewport.label}: ${item.name}`));
-  const total = runs.reduce((sum, run) => sum + run.checks.length, 0);
+  const allRuns = sharedRun ? [sharedRun, ...runs] : runs;
+  const failed = allRuns.flatMap((run) => run.failedChecks.map((item) => `${run.viewport.label}: ${item.name}`));
+  const total = allRuns.reduce((sum, run) => sum + run.checks.length, 0);
   console.log(`\nผ่าน ${total - failed.length}/${total} รายการ · รายงาน: ${reportLabel}`);
   if (failed.length > 0) {
     console.log(`ไม่ผ่าน:\n${failed.map((line) => `  - ${line}`).join('\n')}`);

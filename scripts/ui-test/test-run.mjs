@@ -12,8 +12,10 @@ const TOAST_GONE_TIMEOUT_MS = 10_000;
  * เก็บผลของแต่ละรายการตรวจ ผลตรวจโครงหน้า ผลตรวจ axe และรายชื่อภาพหน้าจอ
  */
 export class TestRun {
-  constructor({ page, viewport, baseUrl, screenshotDir, failureDir }) {
+  constructor({ page, viewport, baseUrl, screenshotDir, failureDir, otherPages = [] }) {
     this.page = page;
+    /** หน้าของเครื่องอื่นในชุดที่ใช้หลายเครื่อง เก็บภาพไว้ด้วยเมื่อมีข้อที่ไม่ผ่าน */
+    this.otherPages = otherPages;
     this.viewport = viewport;
     this.baseUrl = baseUrl;
     this.screenshotDir = screenshotDir;
@@ -23,10 +25,37 @@ export class TestRun {
     this.axeAudits = [];
     this.screenshots = [];
     this.consoleErrors = [];
+    /** true = กำลังทดสอบคำขอที่ฐานข้อมูลต้องปฏิเสธ (ดู watchConsole) */
+    this.expectsDenial = false;
     /** ที่อยู่ของแผนที่ Google ที่หน้าเว็บขอโหลด (ชุดทดสอบตอบด้วยหน้าแทน ดู ui-smoke.mjs) */
     this.mapRequests = [];
     /** รหัสการจองที่ลูกค้าได้ในรอบนี้ ใช้ต่อในฝั่งพนักงาน */
     this.bookingCode = '';
+  }
+
+  /**
+   * เก็บ error ของหน้าไว้รายงาน
+   * คำขอที่ฐานข้อมูลปฏิเสธ (HTTP 403) เบราว์เซอร์ขึ้นเป็น error เองทุกครั้ง แม้หน้าเว็บจัดการแล้ว
+   * จึงไม่นับเฉพาะระหว่างข้อที่ตั้งใจให้ถูกปฏิเสธ เช่น ใส่รหัสผ่านผิด
+   */
+  watchConsole(page) {
+    page.on('pageerror', (error) => this.consoleErrors.push(error.message));
+    page.on('console', (message) => {
+      if (message.type() !== 'error') return;
+      if (this.expectsDenial && /status of 403/.test(message.text())) return;
+      const { url } = message.location();
+      this.consoleErrors.push(url ? `${message.text()} (${url.split('?')[0]})` : message.text());
+    });
+  }
+
+  /** ทำ body โดยรู้ว่าฐานข้อมูลจะปฏิเสธคำขอในช่วงนั้น */
+  async whileDenied(body) {
+    this.expectsDenial = true;
+    try {
+      await body();
+    } finally {
+      this.expectsDenial = false;
+    }
   }
 
   /**
@@ -56,22 +85,22 @@ export class TestRun {
   }
 
   /** เก็บภาพหน้าจอเป็นหลักฐาน keepToast ใช้กับภาพที่ตั้งใจให้เห็นการแจ้งเตือนสำเร็จ */
-  async capture(name, { fullPage = false, keepToast = false } = {}) {
+  async capture(name, { fullPage = false, keepToast = false, page = this.page } = {}) {
     if (!keepToast) {
-      await this.page
+      await page
         .waitForFunction(() => !document.querySelector('.toast'), { timeout: TOAST_GONE_TIMEOUT_MS })
         .catch(() => {});
     }
-    await this.page.evaluate(() => document.fonts.ready);
+    await page.evaluate(() => document.fonts.ready);
     // ภาพเต็มหน้าเก็บจากต้นหน้า มิฉะนั้นแถบเมนูที่ตรึงไว้จะถูกวาดคาอยู่กลางภาพตรงตำแหน่งที่เลื่อนค้างไว้
-    const scrollY = fullPage ? await this.page.evaluate(() => window.scrollY) : 0;
-    if (scrollY > 0) await this.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    const scrollY = fullPage ? await page.evaluate(() => window.scrollY) : 0;
+    if (scrollY > 0) await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
     // เมาส์ค้างอยู่ตรงจุดที่กดครั้งล่าสุด ชิ้นที่บังเอิญเลื่อนมาอยู่ใต้เมาส์จะแสดงสภาพตอนชี้ (เช่น การ์ดห้องยกตัวขึ้น)
     // จึงย้ายเมาส์ไปมุมจอก่อน ภาพทุกภาพจึงเป็นสภาพปกติของหน้า
-    await this.page.mouse.move(0, 0);
+    await page.mouse.move(0, 0);
     // ภาพเคลื่อนไหวที่มีจุดจบต้องเล่นจบ และภาพเคลื่อนไหวที่เล่นวน (หน้าแรก) หยุดไว้ที่จุดเริ่มต้น ภาพจึงเหมือนเดิมทุกครั้งที่รัน
-    await waitForMotionSettled(this.page);
-    const resumeMotion = await freezeEndlessMotion(this.page);
+    await waitForMotionSettled(page);
+    const resumeMotion = await freezeEndlessMotion(page);
     await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
     const file = `${this.viewport.name}-${name}.png`;
     // ภาพเต็มหน้าบนจอที่เมนูหลักเป็นแถบล่างตรึงกับจอ (มือถือ): ขยายจอให้สูงเท่าหน้าก่อนเก็บภาพ แถบจึงอยู่ท้ายภาพ
@@ -79,12 +108,12 @@ export class TestRun {
     // จอกว้างไม่มีแถบล่างจึงใช้ค่าเริ่มต้น ซึ่งไม่รวมช่องของแถบเลื่อนไว้ในภาพ
     const hasFixedBottomBar =
       fullPage &&
-      (await this.page.evaluate(() => {
+      (await page.evaluate(() => {
         const nav = document.querySelector('.app-nav');
         return nav !== null && getComputedStyle(nav).position === 'fixed';
       }));
     try {
-      await this.page.screenshot({
+      await page.screenshot({
         path: path.join(this.screenshotDir, file),
         fullPage,
         captureBeyondViewport: !hasFixedBottomBar,
@@ -92,15 +121,18 @@ export class TestRun {
     } finally {
       await resumeMotion();
     }
-    if (scrollY > 0) await this.page.evaluate((top) => window.scrollTo({ top, behavior: 'instant' }), scrollY);
+    if (scrollY > 0) await page.evaluate((top) => window.scrollTo({ top, behavior: 'instant' }), scrollY);
     this.screenshots.push({ file, name });
   }
 
   /** ภาพตอนที่รายการตรวจไม่ผ่าน เก็บนอก docs/ เพื่อใช้ไล่หาสาเหตุ */
   async captureFailure() {
     mkdirSync(this.failureDir, { recursive: true });
-    const file = `${this.viewport.name}-check-${this.checks.length}.png`;
-    await this.page.screenshot({ path: path.join(this.failureDir, file) }).catch(() => {});
+    const name = `${this.viewport.name}-check-${this.checks.length}`;
+    for (const [index, page] of [this.page, ...this.otherPages].entries()) {
+      const file = index === 0 ? `${name}.png` : `${name}-page-${index + 1}.png`;
+      await page.screenshot({ path: path.join(this.failureDir, file) }).catch(() => {});
+    }
   }
 
   get failedChecks() {

@@ -1,5 +1,5 @@
 /**
- * ตรวจเว็บที่ขึ้นระบบแล้วด้วยคำขอ HTTP: หน้าเว็บ ไฟล์ประกอบ รุ่นที่ขึ้นอยู่ HTTPS และ header ความปลอดภัย
+ * ตรวจเว็บที่ขึ้นระบบแล้วด้วยคำขอ HTTP: หน้าเว็บ ไฟล์ประกอบ รุ่นที่ขึ้นอยู่ HTTPS header ความปลอดภัย และกติกาของฐานข้อมูล
  * ไม่ใช้ไลบรารีภายนอก รันได้ด้วย Node.js 18 ขึ้นไปโดยไม่ต้อง npm install
  *
  * ใช้งาน:
@@ -13,6 +13,8 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { DATABASE_CHECKS } from './database-check.mjs';
+import { readSiteDatabase } from './firebase-site.mjs';
 
 const REQUEST_TIMEOUT_MS = 15_000;
 const POLL_INTERVAL_MS = 5_000;
@@ -105,6 +107,7 @@ async function runChecks({ base, expectCommit }) {
 
   let home;
   let version;
+  let database = null;
 
   await check('หน้าแรกเปิดได้ และเป็นหน้าเว็บจองห้อง SPACEBAR', async () => {
     home = await request(base);
@@ -178,6 +181,22 @@ async function runChecks({ base, expectCommit }) {
   await headerCheck('ไม่ส่งที่อยู่หน้าเต็มไปให้เว็บอื่น', 'referrer-policy', (value) => value.includes('strict-origin'));
   await headerCheck('หน้าแรกไม่ค้างรุ่นเก่าใน cache', 'cache-control', (value) => /no-cache|no-store/.test(value));
   await headerCheck('ไม่เปิดเผยรุ่นของเว็บเซิร์ฟเวอร์', 'server', (value) => !/\d+\.\d+/.test(value));
+
+  const BROWSER_ONLY = 'เว็บชุดนี้เก็บรายการจองในเบราว์เซอร์';
+  await check('เว็บเก็บรายการจองในฐานข้อมูล และรู้ว่าต้องต่อโปรเจกต์ไหน', async () => {
+    const usesDatabase = version?.database === 'firestore';
+    database = await readSiteDatabase(base);
+    if (!usesDatabase && !database) throw new Skip(BROWSER_ONLY);
+    expect(usesDatabase, 'เว็บชุดนี้ build โดยไม่ได้ตั้ง APP_DATABASE=firestore รายการจองจึงอยู่ในเบราว์เซอร์ของผู้ใช้แต่ละคน');
+    expect(database, 'host ไม่ได้บอกโปรเจกต์ Firebase ที่ /__/firebase/init.json');
+    return `Cloud Firestore ของโปรเจกต์ ${database.projectId}`;
+  });
+  for (const [name, run] of DATABASE_CHECKS) {
+    await check(name, async () => {
+      if (!database) throw new Skip(BROWSER_ONLY);
+      return run(database);
+    });
+  }
 
   return { results, version };
 }

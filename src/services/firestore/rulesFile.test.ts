@@ -60,7 +60,7 @@ describe('ค่าคงที่ใน firestore.rules ตรงกับโ�
 
   it('มัดจำครึ่งหนึ่งของราคา ปัดขึ้น', () => {
     expect(businessRules.depositRate).toBe(0.5);
-    expect(rules).toContain('booking.depositAmount == (booking.totalPrice + 1) / 2');
+    expect(rules).toContain('(booking.depositAmount * 2 - booking.totalPrice) in [0, 1]');
   });
 
   it('ช่องเวลาของตารางห้องว่าง ครอบคลุมถึงเวลาเตรียมห้องหลังปิดร้าน', () => {
@@ -70,8 +70,8 @@ describe('ค่าคงที่ใน firestore.rules ตรงกับโ�
       expected.push(formatTime(minute));
     }
     expect(quotedStrings(bodyOf('dayCells'))[0].split(' ')).toEqual(expected);
-    expect(cellMinutes).toBe(15);
-    expect(rules).toContain('(booking.startMinute - open) / 15');
+    expect(rules).toContain(`(booking.startMinute - limit.openMinute) / ${cellMinutes}`);
+    expect(rules).toContain(`(booking.endMinute + limit.bufferMinutes - limit.openMinute) / ${cellMinutes}`);
   });
 
   it('บัญชีพนักงานทุกบัญชี และเจ้าของร้านเท่านั้นที่บันทึกผลตัดสินได้', () => {

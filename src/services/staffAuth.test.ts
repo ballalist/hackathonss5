@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { StaffAccount } from '../data/staffAccounts';
 import { staffMembers } from '../data/staff';
 import { ApiError, type DemoFlag } from './apiError';
-import { STAFF_SESSION_STORAGE_KEY, StaffAuth } from './staffAuth';
+import { staffKeyFor } from './firestore/bookingDoc';
+import { STAFF_SESSION_STORAGE_KEY, StaffAuth, type StaffSessionRemote } from './staffAuth';
 import { type KeyValueStorage, MemoryStorage } from './storage';
 
 /** บัญชีเฉพาะของชุดทดสอบนี้ ไม่ผูกกับค่าของบัญชีสาธิต */
@@ -151,5 +152,72 @@ describe('StaffAuth สถานะเข้าสู่ระบบ', () => {
       const { auth } = setup(storage);
       expect(auth.getSession(), raw).toBeNull();
     }
+  });
+});
+
+describe('StaffAuth เมื่อฐานข้อมูลเป็นผู้ตรวจสิทธิ์', () => {
+  function setupRemote() {
+    const storage = new MemoryStorage();
+    const opened: { staffId: string; key: string }[] = [];
+    const remote: StaffSessionRemote = {
+      open: vi.fn(async (staffId: string, key: string) => {
+        if (key !== staffKeyFor('owner', 'Jao-Kong 20')) throw new ApiError('unauthenticated', 'ไม่ถูกต้อง');
+        opened.push({ staffId, key });
+      }),
+      isOpen: vi.fn(async () => opened.length > 0),
+      close: vi.fn(async () => undefined),
+    };
+    const auth = new StaffAuth({ accounts: ACCOUNTS, staff: staffMembers, storage, remote: async () => remote });
+    return { auth, remote, storage };
+  }
+
+  it('ส่งตัวพิสูจน์แทนรหัสผ่าน และเข้าสู่ระบบเมื่อฐานข้อมูลรับเท่านั้น', async () => {
+    const { auth, remote } = setupRemote();
+    await expectApiError(auth.signIn('owner', 'wrong'), 'unauthenticated');
+    expect(auth.getSession()).toBeNull();
+
+    await auth.signIn(' Owner ', 'Jao-Kong 20');
+    expect(auth.currentStaffId()).toBe('owner-nan');
+    expect(JSON.stringify(vi.mocked(remote.open).mock.calls)).not.toContain('Jao-Kong');
+  });
+
+  it('ชื่อผู้ใช้ที่ไม่มีไม่ถูกส่งไปที่ฐานข้อมูล', async () => {
+    const { auth, remote } = setupRemote();
+    await expectApiError(auth.signIn('nobody', 'Jao-Kong 20'), 'unauthenticated');
+    expect(remote.open).not.toHaveBeenCalled();
+  });
+
+  it('ยังต่อฐานข้อมูลไม่ได้: แจ้งว่าเครือข่ายมีปัญหา ไม่ใช่รหัสผ่านผิด', async () => {
+    const auth = new StaffAuth({
+      accounts: ACCOUNTS,
+      staff: staffMembers,
+      storage: null,
+      remote: () => Promise.reject(new ApiError('network', 'เชื่อมต่อไม่ได้')),
+    });
+    await expectApiError(auth.signIn('owner', 'Jao-Kong 20'), 'network');
+    expect(auth.getSession()).toBeNull();
+  });
+
+  it('ออกจากระบบปิดสิทธิ์ที่ฐานข้อมูลด้วย', async () => {
+    const { auth, remote } = setupRemote();
+    await auth.signIn('owner', 'Jao-Kong 20');
+    auth.signOut();
+    expect(auth.getSession()).toBeNull();
+    await vi.waitFor(() => expect(remote.close).toHaveBeenCalledTimes(1));
+    auth.signOut();
+    expect(remote.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('สิทธิ์หมดอายุ: กลับไปหน้าเข้าสู่ระบบพร้อมเหตุผล ซึ่งหายไปเมื่อเข้าสู่ระบบใหม่', async () => {
+    const { auth, storage } = setupRemote();
+    auth.expire();
+    expect(auth.getNotice()).toBe('');
+    await auth.signIn('owner', 'Jao-Kong 20');
+    auth.expire();
+    expect(auth.getSession()).toBeNull();
+    expect(storage.getItem(STAFF_SESSION_STORAGE_KEY)).toBeNull();
+    expect(auth.getNotice()).not.toBe('');
+    await auth.signIn('owner', 'Jao-Kong 20');
+    expect(auth.getNotice()).toBe('');
   });
 });

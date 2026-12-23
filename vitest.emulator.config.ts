@@ -6,7 +6,6 @@ import { defineConfig } from 'vitest/config';
  *   npx firebase-tools emulators:exec --only firestore --project demo-ss4-bond "npm run test:emulator"
  */
 export default defineConfig({
-  define: { __DATABASE_REQUIRED__: 'true' },
   test: {
     environment: 'node',
     include: ['src/**/*.emulator.test.ts'],

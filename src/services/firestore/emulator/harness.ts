@@ -61,6 +61,24 @@ export async function clearDatabase(): Promise<void> {
   if (!response.ok) throw new Error(`ล้างตัวจำลอง Firestore ไม่สำเร็จ: HTTP ${response.status}`);
 }
 
+interface CoverageNode {
+  values?: { count?: number }[];
+  children?: CoverageNode[];
+}
+
+function countEvaluations(node: CoverageNode): number {
+  const own = (node.values ?? []).reduce((sum, value) => sum + Number(value.count ?? 0), 0);
+  return (node.children ?? []).reduce((sum, child) => sum + countEvaluations(child), own);
+}
+
+/** จำนวน expression ของกติกาที่ตัวจำลองประเมินไปแล้วทั้งหมด (รายงาน coverage ของ Firebase) */
+export async function evaluatedExpressions(): Promise<number> {
+  const response = await fetch(`http://${EMULATOR.host}:${EMULATOR.port}/emulator/v1/projects/${PROJECT_ID}:ruleCoverage`);
+  if (!response.ok) throw new Error(`อ่านรายงาน coverage ของกติกาไม่สำเร็จ: HTTP ${response.status}`);
+  const { report } = (await response.json()) as { report?: CoverageNode[] };
+  return (report ?? []).reduce((sum, node) => sum + countEvaluations(node), 0);
+}
+
 let openShops: Shop[] = [];
 
 export async function closeConnections(): Promise<void> {

@@ -13,8 +13,8 @@ import { bookingApi, browserStorage, setStaffRemote, staffAuth } from './service
 
 /**
  * ที่เก็บรายการจองของเว็บนี้
- * - firestore: Cloud Firestore ของโปรเจกต์ Firebase ที่ให้บริการเว็บ ทุกอุปกรณ์เห็นข้อมูลชุดเดียวกัน
- * - local: localStorage ของเบราว์เซอร์นี้ ใช้เมื่อ host ไม่มีฐานข้อมูลให้ (พัฒนาในเครื่อง, Claude Artifact)
+ * - firestore: Cloud Firestore ของโปรเจกต์ Firebase ที่ให้บริการเว็บ ทุกอุปกรณ์เห็นข้อมูลชุดเดียวกัน (เว็บจริง)
+ * - local: localStorage ของเบราว์เซอร์นี้ ใช้เมื่อ build โดยไม่ได้ตั้ง APP_DATABASE (พัฒนาในเครื่อง, Claude Artifact)
  */
 export type DataMode = 'pending' | 'local' | 'firestore';
 
@@ -49,9 +49,7 @@ export const bookingGateway = new DeferredBookingGateway();
 const CONNECT_FAILED = 'เชื่อมต่อฐานข้อมูลการจองไม่สำเร็จ ตรวจสอบอินเทอร์เน็ตแล้วลองโหลดอีกครั้ง';
 
 async function connect(): Promise<StaffSessionRemote | null> {
-  const loaded = await loadFirebaseConfig((input, init) => fetch(input, init));
-  if (!loaded) {
-    if (__DATABASE_REQUIRED__) throw new Error('อ่านค่าของโปรเจกต์ Firebase จาก host ไม่ได้');
+  if (!__USES_FIRESTORE__) {
     const gateway = new LocalBookingGateway(bookingApi);
     bookingGateway.resolve(gateway);
     setInfo({ mode: 'local', sandbox: false });
@@ -59,8 +57,9 @@ async function connect(): Promise<StaffSessionRemote | null> {
     return null;
   }
 
-  // host นี้ต่อฐานข้อมูล: จากจุดนี้ถ้าเชื่อมต่อไม่ได้ต้องแจ้งผู้ใช้ ไม่สลับไปเก็บในเบราว์เซอร์เงียบ ๆ
-  // เพราะลูกค้าจะเข้าใจว่าคำขอจองไปถึงร้านแล้ว
+  // เชื่อมต่อฐานข้อมูลไม่ได้ต้องแจ้งผู้ใช้ ไม่สลับไปเก็บในเบราว์เซอร์เงียบ ๆ เพราะลูกค้าจะเข้าใจว่าคำขอจองไปถึงร้านแล้ว
+  const loaded = await loadFirebaseConfig((input, init) => fetch(input, init));
+  if (!loaded) throw new Error('อ่านค่าของโปรเจกต์ Firebase จาก host ไม่ได้');
   demoControls.setClockOffset(loaded.clockOffsetMs);
   const choice = chooseSpace(demoControls.getState().simulatedNow !== null, browserStorage);
   const { connectFirestore } = await import('../services/firestore/connect');

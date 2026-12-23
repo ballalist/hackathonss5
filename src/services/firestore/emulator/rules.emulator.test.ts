@@ -27,7 +27,16 @@ import { MAIN_SPACE, createSandboxSpace, lookupIdFor, staffKeyFor, toBookingDoc,
 import { firebaseErrorCode } from '../errors';
 import { type SpaceRefs, expiryFields, spaceRefs } from '../refs';
 import { cellGridFor, cellsFor } from '../roomDay';
-import { clearDatabase, closeConnections, connectAs, connectAsAdmin, connectWithoutUser, minuteOf, openDateFromNow } from './harness';
+import {
+  clearDatabase,
+  closeConnections,
+  connectAs,
+  connectAsAdmin,
+  connectWithoutUser,
+  evaluatedExpressions,
+  minuteOf,
+  openDateFromNow,
+} from './harness';
 
 /**
  * ทดสอบ firestore.rules ด้วยการเขียนฐานข้อมูลตรง ๆ แบบผู้ที่ไม่ใช้หน้าเว็บของเรา
@@ -200,8 +209,8 @@ describe('สร้างรายการจองโดยไม่ผ่า�
     ['สั้นกว่าขั้นต่ำ', { durationMinutes: 30 }],
     ['ยาวกว่าที่จองได้', { durationMinutes: 270 }],
     ['วันที่ผ่านมาแล้ว', { date: addDays(toShopDateTime(Date.now()).date, -2) }],
-    ['ล่วงหน้าเกินกำหนด', { date: openDateFromNow(33) }],
-    ['วันที่ไม่มีอยู่ในปฏิทิน', { booking: { date: '2027-02-31' } }],
+    ['ล่วงหน้าเกินกำหนด', { date: openDateFromNow(businessRules.maxAdvanceDays + 1), start: '09:00' }],
+    ['วันที่ไม่มีอยู่ในปฏิทิน', { date: `${openDateFromNow(3).slice(0, 8)}32` }],
     ['ประวัติบอกว่าพนักงานเป็นผู้สร้าง', {
       booking: { history: [{ at: Date.now(), actor: { kind: 'staff', staffId: 'staff-morning' }, type: 'created', detail: '' }] },
     }],
@@ -230,6 +239,23 @@ describe('สร้างรายการจองโดยไม่ผ่า�
     await expectDenied(submit(db, { date: monday }));
     for (const { date } of businessRules.closedDates) {
       if (upcoming.includes(date)) await expectDenied(submit(db, { date }));
+    }
+  });
+
+  it('ทุกวันในสัปดาห์จองได้ยกเว้นวันจันทร์ รวมถึงวันและเดือนที่ขึ้นต้นด้วยศูนย์', async () => {
+    // พื้นที่ทดลองตั้งเวลาปัจจุบันเองได้ จึงเลือกวันที่ต้องการทดสอบได้
+    const db = connectAs('tester');
+    const bookedTheDayBefore = (date: IsoDate) =>
+      submit(db, {
+        space: createSandboxSpace(),
+        uid: 'tester',
+        date,
+        createdAt: fromShopDateTime({ date: addDays(date, -1), minute: 600 }),
+      });
+    const week = Array.from({ length: 7 }, (_, index) => addDays('2026-09-07', index));
+    for (const date of [...week, '2026-08-08', '2026-08-09']) {
+      const expected = weekdayOf(date) === 1 ? 'denied' : 'allowed';
+      expect([date, await verdict(bookedTheDayBefore(date))]).toEqual([date, expected]);
     }
   });
 
@@ -627,6 +653,51 @@ describe('พื้นที่ทดลอง', () => {
     await expectDenied(submit(db, { ...spec, booking: { expireAt: farFuture } }));
     await expectDenied(submit(db, { ...spec, day: { expireAt: farFuture } }));
     await expectAllowed(submit(db, spec));
+  });
+});
+
+describe('เพดานของฐานข้อมูล', () => {
+  /** Firestore ปฏิเสธคำขอที่ทำให้กติกาประเมินเกินจำนวนนี้ */
+  const MAX_EXPRESSIONS = 1000;
+
+  async function costOf(operation: () => Promise<unknown>): Promise<number> {
+    const before = await evaluatedExpressions();
+    await operation();
+    return (await evaluatedExpressions()) - before;
+  }
+
+  it('การจองและการยืนยันพร้อมปล่อยห้องไม่เข้าใกล้เพดานจำนวน expression', async () => {
+    const db = connectAs('front-desk');
+    const morning: Actor = { kind: 'staff', staffId: 'staff-morning' };
+    await openStaffSession(db, 'front-desk', 'staff-morning');
+    const refs = spaceRefs(db, MAIN_SPACE);
+    let created!: Awaited<ReturnType<typeof submit>>;
+
+    const create = await costOf(async () => {
+      created = await submit(db, { actor: morning, confirmImmediately: true });
+    });
+    const cancel = await costOf(async () => {
+      const { bid, booking } = created;
+      const next = applyBookingAction(booking, { type: 'cancel', reason: 'x' }, morning, Date.now(), businessRules);
+      const batch = writeBatch(db);
+      batch.update(refs.booking(bid), { ...toBookingUpdate(next), sAt: serverTimestamp() });
+      batch.set(refs.roomDay(booking.roomId, booking.date), {
+        roomId: booking.roomId,
+        date: booking.date,
+        taken: [],
+        lastOp: 'release',
+        lastBid: bid,
+        sAt: serverTimestamp(),
+      });
+      await batch.commit();
+    });
+
+    // นับรวมทุกเอกสารในการเขียนครั้งเดียว ซึ่งมากกว่าที่ฐานข้อมูลนับ (นับต่อเอกสาร)
+    console.log(`expression ที่ใช้: จอง ${create} · ยกเลิกพร้อมคืนห้อง ${cancel}`);
+    expect(create).toBeGreaterThan(0);
+    expect(create).toBeLessThan(MAX_EXPRESSIONS);
+    expect(cancel).toBeGreaterThan(0);
+    expect(cancel).toBeLessThan(MAX_EXPRESSIONS);
   });
 });
 

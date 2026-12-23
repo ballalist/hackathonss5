@@ -62,8 +62,9 @@ service cloud.firestore {
     }
 
     function cellsOf(booking) {
-      let open = limits().openMinute;
-      return dayCells()[(booking.startMinute - open) / 15 : (booking.endMinute + limits().bufferMinutes - open) / 15];
+      let limit = limits();
+      return dayCells()[(booking.startMinute - limit.openMinute) / 15
+        : (booking.endMinute + limit.bufferMinutes - limit.openMinute) / 15];
     }
 
     // ---------- เวลา ----------
@@ -164,7 +165,8 @@ service cloud.firestore {
         // มีชื่อและเบอร์โทรของลูกค้า: อ่านได้เฉพาะผู้จอง พนักงาน และผู้ที่พิสูจน์รหัสการจองกับเบอร์โทรแล้ว
         allow get: if signedIn()
           && ((resource != null && resource.data.ownerUid == request.auth.uid) || isStaff() || exists(grantPath(bid)));
-        allow list: if signedIn() && (resource.data.ownerUid == request.auth.uid || isStaff());
+        // ตรวจพนักงานก่อน: คำขอของพนักงานไม่ได้กรองด้วย ownerUid เงื่อนไขหลังจึงตัดสินไม่ได้
+        allow list: if signedIn() && (isStaff() || resource.data.ownerUid == request.auth.uid);
 
         allow create: if inKnownSpace()
           && request.resource.data.sAt == request.time
@@ -211,8 +213,9 @@ service cloud.firestore {
             && booking.customer.phone.matches('^0[0-9]{8,9}$')
             && booking.customer.lineName.size() <= 60
             && booking.note.size() <= 300
-            && booking.totalPrice == room.price * (booking.endMinute - booking.startMinute) / 60
-            && booking.depositAmount == (booking.totalPrice + 1) / 2
+            && booking.totalPrice * 60 == room.price * (booking.endMinute - booking.startMinute)
+            // มัดจำครึ่งหนึ่ง ปัดขึ้นเป็นบาทเต็ม
+            && (booking.depositAmount * 2 - booking.totalPrice) in [0, 1]
             && booking.blocksAvailability == true
             && booking.needsOwnerDecision == false
             && booking.revision == 1
@@ -225,7 +228,9 @@ service cloud.firestore {
           let limit = limits();
           let minutes = booking.endMinute - booking.startMinute;
           let day = dayOf(booking.date);
-          let startMs = shopTimeMs(booking.date, booking.startMinute);
+          // เที่ยงคืนของวันที่จอง (วันนี้ของร้าน) เทียบกับ dayOf ได้เพราะนับแบบเดียวกัน
+          let shopNowMs = booking.createdAt + 25200000;
+          let todayMs = shopNowMs - shopNowMs % 86400000;
           return booking.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
             && day.month() == int(booking.date[5:7])
             && !(day.dayOfWeek() in closedWeekdays())
@@ -241,8 +246,8 @@ service cloud.firestore {
             && booking.createdAt is int
             && booking.updatedAt == booking.createdAt
             && clockIsHonest(booking.createdAt)
-            && startMs > booking.createdAt
-            && startMs < booking.createdAt + (limit.maxAdvanceDays + 1) * 86400000;
+            && shopTimeMs(booking.date, booking.startMinute) > booking.createdAt
+            && day.toMillis() <= todayMs + limit.maxAdvanceDays * 86400000;
         }
 
         // ลูกค้าส่งได้เฉพาะคำขอจากเว็บที่รอยืนยัน ส่วน LINE และหน้าร้านบันทึกโดยพนักงานซึ่งยืนยันพร้อมกันได้
@@ -473,7 +478,7 @@ service cloud.firestore {
     // ใช้ตรวจหลังขึ้นระบบว่ากติกาที่ทำงานอยู่ตรงกับไฟล์นี้ (scripts/postdeploy-check.mjs)
     // ไม่มีเอกสารอยู่จริง: ถามด้วยเลขที่ตรงได้คำตอบ 404 ถามด้วยเลขอื่นได้ 403
     match /rulesVersion/{version} {
-      allow get: if version == '69dc2c563b0e';
+      allow get: if version == 'fe01d168b909';
     }
   }
 }

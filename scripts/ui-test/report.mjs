@@ -52,6 +52,28 @@ function axeDetails(runs) {
   return lines;
 }
 
+/** ผลของเส้นทางที่เปิดเว็บจากหลายเครื่องพร้อมกัน มีเฉพาะเว็บที่ใช้ฐานข้อมูล */
+function sharedDataSection(run, database) {
+  if (!run) return [];
+  const passed = run.checks.filter((item) => item.ok).length;
+  return [
+    '## ฐานข้อมูลเดียวกันทุกเครื่อง',
+    '',
+    'เปิดเว็บจากเบราว์เซอร์สามตัวที่ไม่มีอะไรร่วมกัน: ผู้จอง (ขนาดมือถือ) ลูกค้าอีกราย และเจ้าของร้าน สิ่งที่เปลี่ยนบนจอของเครื่องหนึ่งจากการทำรายการของอีกเครื่องจึงมาจากฐานข้อมูลเท่านั้น',
+    database.isEmulator
+      ? 'รอบนี้ใช้ตัวจำลอง Firestore ข้อมูลหลักของร้าน และเวลาจริง'
+      : 'รอบนี้ใช้ Cloud Firestore ของเว็บจริง ในพื้นที่ทดลองที่แยกจากการจองของร้าน',
+    '',
+    `ผ่าน ${passed}/${run.checks.length} รายการ`,
+    '',
+    table(['#', 'รายการตรวจ', 'ผล'], run.checks.map((item, index) => [index + 1, item.name, item.ok ? PASS : `${FAIL}: ${item.detail}`])),
+    '',
+    ...(run.screenshots.length > 0
+      ? [`ภาพหน้าจอ: ${run.screenshots.map(({ file }) => `[${file}](screenshots/${file})`).join(' · ')}`, '']
+      : []),
+  ];
+}
+
 function screenshotRows(runs) {
   const names = runs[0].screenshots.map((shot) => shot.name);
   return names.map((name) => [
@@ -73,18 +95,22 @@ function targetLines(target) {
       title: '# ผลทดสอบหน้าจอบนเว็บที่ขึ้นระบบแล้ว',
       source:
         'ไฟล์นี้สร้างโดย `npm run test:ui:deployed` (scripts/ui-smoke.mjs) อย่าแก้ด้วยมือ รันใหม่แล้วไฟล์และภาพจะถูกเขียนทับ',
-      subject: [`- ทดสอบกับเว็บจริง: ${target.url}`, `- รุ่นที่ขึ้นอยู่ตอนทดสอบ: ${version}`],
+      subject: [
+        `- ทดสอบกับเว็บจริง: ${target.url}`,
+        `- รุ่นที่ขึ้นอยู่ตอนทดสอบ: ${version}`,
+        `- ที่เก็บรายการจอง: ${target.database ? `Cloud Firestore ของโปรเจกต์ ${target.database.projectId}` : 'เบราว์เซอร์ของผู้ใช้'}`,
+      ],
     };
   }
   return {
     title: '# ผลทดสอบหน้าจอบนเบราว์เซอร์จริง',
     source:
       'ไฟล์นี้สร้างโดย `npm run test:ui` (scripts/ui-smoke.mjs) อย่าแก้ด้วยมือ รันใหม่แล้วไฟล์และภาพจะถูกเขียนทับ',
-    subject: ['- ทดสอบกับไฟล์ที่ build แล้วใน `dist/` ของ repo นี้'],
+    subject: ['- ทดสอบกับไฟล์ที่ build แล้วใน `dist/` ของ repo นี้', '- ที่เก็บรายการจอง: เบราว์เซอร์ของผู้ใช้ (build โดยไม่ตั้ง APP_DATABASE)'],
   };
 }
 
-export function buildReport({ runs, browserVersion, scenario, generatedAt, target = { kind: 'local' } }) {
+export function buildReport({ runs, sharedRun = null, browserVersion, scenario, generatedAt, target = { kind: 'local' } }) {
   const viewportLabels = runs.map((run) => run.viewport.label);
   const violationLines = axeDetails(runs);
   const { title, source, subject } = targetLines(target);
@@ -103,6 +129,7 @@ export function buildReport({ runs, browserVersion, scenario, generatedAt, targe
     '',
     table(['ขนาดจอ', 'รายการตรวจที่ผ่าน', 'หน้าที่ตรวจโครง', 'ล้นจอมากสุด', 'ข้อบกพร่องจาก axe', 'ภาพหน้าจอ'], summaryRows(runs)),
     '',
+    ...sharedDataSection(sharedRun, target.database),
     '## รายการตรวจ',
     '',
     'เดินตามเส้นทางใช้งานจริงด้วยการคลิกและพิมพ์: ผู้มาใหม่เปิดหน้าแรกแล้วกดไปจอง → ลูกค้าค้นหาและจองห้อง → พนักงานเข้าสู่ระบบแล้วจัดการรายการ → เจ้าของร้านเข้าสู่ระบบแล้วตัดสิน → ลูกค้าเห็นผล',

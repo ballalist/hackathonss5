@@ -19,13 +19,14 @@ function versionFile(info: Record<string, string>): Plugin {
 export default defineConfig(({ mode }) => {
   // อ่านตัวแปรที่ขึ้นต้นด้วย APP_ จาก environment หรือไฟล์ .env (ดูรายการใน .env.example)
   const env = loadEnv(mode, '.', 'APP_');
+  const usesFirestore = env.APP_DATABASE === 'firestore';
 
   return {
     // ใช้ path แบบ relative เพื่อให้ไฟล์ที่ build แล้วเปิดได้จากโฟลเดอร์ย่อยหรือ Claude Artifact
     base: './',
     define: {
-      // true = เว็บชุดนี้ต้องต่อฐานข้อมูลเสมอ ต่อไม่ได้ให้แจ้งผู้ใช้ ไม่สลับไปเก็บในเบราว์เซอร์ (ดู src/state/dataSource.ts)
-      __DATABASE_REQUIRED__: JSON.stringify(env.APP_DATABASE === 'required'),
+      // ที่เก็บรายการจองของเว็บชุดนี้ (ดู src/state/dataSource.ts)
+      __USES_FIRESTORE__: JSON.stringify(usesFirestore),
     },
     plugins: [
       react(),
@@ -33,6 +34,8 @@ export default defineConfig(({ mode }) => {
         version: env.APP_VERSION || 'dev',
         commit: env.APP_COMMIT || 'unknown',
         builtAt: env.APP_BUILT_AT || new Date().toISOString(),
+        // ตัวตรวจหลังขึ้นระบบอ่านค่านี้ เพื่อจับเว็บที่ขึ้นไปโดยลืมตั้งให้ใช้ฐานข้อมูล
+        database: usesFirestore ? 'firestore' : 'none',
       }),
     ],
     server: { port: 5173 },

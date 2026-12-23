@@ -19,20 +19,23 @@ import {
   waitUntil,
 } from './browser.mjs';
 import { measureTextContrast } from './contrast.mjs';
-
-/**
- * เวลาร้านจำลอง: วันเสาร์ 19 ธ.ค. 2569 เวลา 14:50 น. (ส่งให้แอปทาง ?demoNow=)
- * ร้านเปิดอยู่ วันจันทร์ถัดไปเป็นวันปิด และข้อมูลตัวอย่างมีรายการครบทุกสถานะที่ต้องทดสอบ
- */
-export const SCENARIO = {
-  demoNow: '2026-12-19T14:50',
-  nowMinute: 14 * 60 + 50,
-  today: '2026-12-19',
-  tomorrow: '2026-12-20',
-  closedDay: '2026-12-21',
-  pastDay: '2026-12-10',
-  beyondHorizon: '2027-02-01',
-};
+import {
+  ACCOUNTS,
+  availabilityOf,
+  DIALOG,
+  DIALOG_SUBMIT,
+  goTo,
+  LOGIN_SUBMIT,
+  openFresh,
+  roomCard,
+  SCENARIO,
+  searchRooms,
+  signIn,
+  statusCard,
+  SUBMIT_REQUEST,
+  visibleStaffContent,
+  waitForBookingRow,
+} from './steps.mjs';
 
 /** รายการในข้อมูลตัวอย่าง (src/data/seedBookings.ts) ที่แต่ละขั้นใช้ */
 const SEED = {
@@ -48,28 +51,11 @@ const SEED = {
   lookup: { code: 'SB-D1B1', phone: '0800000122' },
 };
 
-/**
- * บัญชีสาธิตของหน้าพนักงานที่ชุดทดสอบใช้ ค่าเดียวกับ src/data/staffAccounts.ts และตารางใน README
- * (ชุดทดสอบเป็น JavaScript ที่รันนอก Vite จึงนำเข้าไฟล์ TypeScript นั้นตรง ๆ ไม่ได้ ถ้าค่าไม่ตรงกัน ขั้นเข้าสู่ระบบจะไม่ผ่าน)
- * เวลาร้านจำลอง 14:50 น. อยู่ในกะบ่าย
- */
-const ACCOUNTS = {
-  afternoon: { username: 'afternoon', password: 'demo-afternoon', name: 'พนักงานกะบ่าย' },
-  owner: { username: 'owner', password: 'demo-owner', name: 'พี่แนน (เจ้าของร้าน)' },
-};
-
 /** ข้อมูลสมมติที่กรอกระหว่างทดสอบ */
 const WEB_CUSTOMER = { name: 'คุณทดสอบ ระบบ', phone: '0811112222', note: 'ขอจอโปรเจกเตอร์' };
 const LINE_CUSTOMER = { name: 'คุณไลน์ ทดสอบ', phone: '0822223333', lineName: 'line.test' };
 
 const MINUTE = { ten: 600, fourteen: 840, fifteen: 900 };
-const SUBMIT_REQUEST = '.details-form button[type="submit"]';
-const DIALOG = 'dialog[open]';
-const DIALOG_SUBMIT = 'dialog[open] button[type="submit"]';
-const LOGIN_SUBMIT = '.staff-login button[type="submit"]';
-/** สิ่งที่เห็นได้เฉพาะเมื่อเข้าสู่ระบบแล้ว */
-const STAFF_ONLY = ['.staff-head', '#queue-title', '#rooms-now-title', '.schedule', '.booking-table', '.app-nav__count'];
-
 /** หน้าแรก (landing): จำนวนห้องมาจาก src/data/rooms.ts และจำนวนภาพมาจาก src/features/landing/photos.ts */
 const HOME = {
   hero: 'section[aria-labelledby="home-title"]',
@@ -141,9 +127,6 @@ const MIN_GLIDE_POSITIONS = 10;
 /** เวลาที่การสแนปยังกลืนเหตุการณ์ของล้อหลังเลื่อนถึงจุดหยุด (LOCK_TAIL_MS ใน landingScroll.ts) บวกเผื่อ */
 const WHEEL_LOCK_MS = 300;
 
-const roomCard = (roomId) => `article[aria-labelledby="room-${roomId}-name"]`;
-const statusCard = (code) => `article[aria-labelledby="booking-${code}-heading"]`;
-
 export async function runScenario(run) {
   await visitorSeesLandingPage(run);
   await customerBooksRoom(run);
@@ -152,19 +135,6 @@ export async function runScenario(run) {
   await rulesPageSeparatesAssumptions(run);
   await narrowestScreenStillFits(run);
   summarizeAudits(run);
-}
-
-function goTo(page, route) {
-  return click(page, `a.app-nav__link[href="#${route}"]`);
-}
-
-/**
- * เปิดที่อยู่นั้นด้วยการโหลดหน้าใหม่ทั้งหน้า
- * ไปหน้าเปล่าก่อน เพราะที่อยู่ที่ต่างจากหน้าปัจจุบันแค่ส่วนหลัง # ไม่ทำให้เบราว์เซอร์โหลดหน้าใหม่
- */
-async function openFresh(page, url) {
-  await page.goto('about:blank');
-  return page.goto(url, { waitUntil: 'domcontentloaded' });
 }
 
 function waitForSectionShown(page, section) {
@@ -667,52 +637,12 @@ async function visitorSeesLandingPage(run) {
   });
 }
 
-async function searchRooms(page, { date, startMinute, durationMinutes, attendees }) {
-  await setDate(page, '#search-date', date);
-  await page.select('#search-start', String(startMinute));
-  await chooseChip(page, 'search-duration', durationMinutes);
-  await replaceText(page, '#search-attendees', String(attendees));
-}
-
-function availabilityOf(page, roomId) {
-  return page.$eval(`${roomCard(roomId)} .availability`, (element) => element.innerText.trim());
-}
-
-/** เข้าสู่ระบบจากฟอร์มของหน้าพนักงาน แล้วรอจนหน้าพนักงานแสดงชื่อผู้ทำรายการของบัญชีนั้น */
-async function signIn(page, account) {
-  await replaceText(page, '#staff-username', account.username);
-  await replaceText(page, '#staff-password', account.password);
-  await click(page, LOGIN_SUBMIT);
-  await waitForText(page, account.name, '.staff-account');
-}
-
-/** ส่วนของหน้าพนักงานที่ยังอยู่บนจอ (ต้องว่างเมื่อยังไม่เข้าสู่ระบบ) */
-function visibleStaffContent(page) {
-  return page.evaluate(
-    (selectors) => selectors.filter((selector) => document.querySelector(selector) !== null),
-    STAFF_ONLY,
-  );
-}
-
 /** เปิดเครื่องมือทดสอบท้ายหน้าแล้วติ๊กเหตุการณ์จำลองสำหรับคำขอถัดไป */
 async function armDemoEvent(page, checkboxId) {
   if (!(await page.$eval('details.demo-tools', (details) => details.open))) {
     await click(page, 'details.demo-tools > summary');
   }
   await click(page, `#${checkboxId}`);
-}
-
-function waitForBookingRow(page, identifier, expectedText) {
-  return waitUntil(
-    page,
-    `แถวของ ${identifier} แสดง "${expectedText}"`,
-    (id, expected) =>
-      [...document.querySelectorAll('.booking-table__row')].some(
-        (row) => row.innerText.includes(id) && row.innerText.includes(expected),
-      ),
-    identifier,
-    expectedText,
-  );
 }
 
 function hasScheduleBlock(page, customerName) {
@@ -961,8 +891,10 @@ async function staffHandlesBookings(run) {
     // รหัสผ่านของบัญชีอื่นใช้กับชื่อผู้ใช้นี้ไม่ได้
     await replaceText(page, '#staff-username', ACCOUNTS.afternoon.username);
     await replaceText(page, '#staff-password', ACCOUNTS.owner.password);
-    await click(page, LOGIN_SUBMIT);
-    await waitForText(page, 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง', '.staff-login .alert');
+    await run.whileDenied(async () => {
+      await click(page, LOGIN_SUBMIT);
+      await waitForText(page, 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง', '.staff-login .alert');
+    });
     await waitForFocus(
       page,
       'ข้อความแจ้งว่าเข้าสู่ระบบไม่สำเร็จ',
