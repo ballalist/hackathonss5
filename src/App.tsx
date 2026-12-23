@@ -6,6 +6,7 @@ import { LandingPage } from './features/landing/LandingPage';
 import { RulesPage } from './features/rules/RulesPage';
 import { AppFooter } from './features/shell/AppFooter';
 import { AppHeader } from './features/shell/AppHeader';
+import { ConnectionNotice } from './features/shell/ConnectionNotice';
 import { DemoNotice } from './features/shell/DemoNotice';
 import { StaffArea } from './features/staff/StaffArea';
 import { BookingDataProvider } from './state/BookingDataProvider';
@@ -23,6 +24,9 @@ const PAGES: Record<Route, { title: string; Component: ComponentType }> = {
   staff: { title: 'หน้าพนักงาน', Component: StaffArea },
   rules: { title: 'กติกาและที่มา', Component: RulesPage },
 };
+
+/** หน้าที่แสดงห้องว่างหรือรายการจอง ต้องบอกผู้ใช้เมื่อข้อมูลบนจออาจไม่ล่าสุด */
+const LIVE_DATA_ROUTES: ReadonlySet<Route> = new Set<Route>(['book', 'my-bookings', 'staff']);
 
 function AppShell() {
   const route = useHashRoute();
@@ -61,6 +65,7 @@ function AppShell() {
       </a>
       <AppHeader route={route} />
       <DemoNotice />
+      {LIVE_DATA_ROUTES.has(route) && <ConnectionNotice />}
       {/* หน้าแรกมีส่วนที่พื้นเต็มความกว้างจอ จึงจัดความกว้างของเนื้อหาเองในแต่ละส่วน */}
       <main id="main" ref={mainRef} tabIndex={-1} className={cx('app__main', route === 'home' && 'app__main--bleed')}>
         <Component />

@@ -9,7 +9,10 @@ const require = createRequire(import.meta.url);
 const AXE_SOURCE = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const SELECT_ALL_MODIFIER = process.platform === 'darwin' ? 'Meta' : 'Control';
 
-/** เวลารอสูงสุดของแต่ละขั้น คำขอจำลองใช้เวลาราวครึ่งวินาที */
+/**
+ * เวลารอสูงสุดของแต่ละขั้น คำขอจำลองของเว็บที่เก็บข้อมูลในเบราว์เซอร์ใช้เวลาราวครึ่งวินาที
+ * เว็บที่ใช้ฐานข้อมูลต้องรอนานกว่านี้ ui-smoke.mjs เป็นผู้ตั้ง
+ */
 export const WAIT = { timeout: 8000 };
 
 // เลือก Chrome ก่อน เพราะเป็นเบราว์เซอร์เดียวกับที่ CI ใช้ทดสอบ
@@ -75,6 +78,27 @@ export function waitForNoText(page, text, scope = 'body') {
     scope,
     text,
   );
+}
+
+/**
+ * ให้คำตอบของการบันทึกครั้งถัดไปหายระหว่างทาง: ฐานข้อมูลบันทึกแล้ว แต่หน้าเว็บเห็นเหมือนการเชื่อมต่อขาด
+ * คืนฟังก์ชันที่ตรวจว่าเกิดขึ้นจริงแล้ว และเลิกดักคำขอ
+ */
+export async function loseNextSaveReply(page) {
+  const session = await page.createCDPSession();
+  let isLost = false;
+  session.on('Fetch.requestPaused', ({ requestId, request }) => {
+    const command = isLost || request.method !== 'POST' ? 'Fetch.continueRequest' : 'Fetch.failRequest';
+    if (command === 'Fetch.failRequest') isLost = true;
+    session
+      .send(command, { requestId, ...(command === 'Fetch.failRequest' ? { errorReason: 'ConnectionReset' } : {}) })
+      .catch(() => {});
+  });
+  await session.send('Fetch.enable', { patterns: [{ urlPattern: '*:commit*', requestStage: 'Response' }] });
+  return async () => {
+    await session.detach();
+    assert(isLost, 'ไม่มีการบันทึกที่คำตอบหาย ชุดทดสอบจึงยังไม่ได้ทดสอบกรณีนี้');
+  };
 }
 
 export function waitForFocus(page, description, matchesActiveElement, ...args) {

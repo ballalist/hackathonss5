@@ -2,11 +2,13 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
 import { Field } from '../../components/Field';
+import { SaveFailureAlert } from '../../components/SaveFailureAlert';
 import type { BookingAction } from '../../domain/bookingStatus';
 import type { Booking } from '../../domain/types';
-import { toApiError } from '../../services/apiError';
+import { type ApiError, toApiError } from '../../services/apiError';
 import { useBookingData } from '../../state/BookingDataProvider';
 import type { ActingStaff } from '../../state/staffSession';
+import { useLateConfirmation } from '../../state/useLateConfirmation';
 
 interface OwnerDecisionFormProps {
   booking: Booking;
@@ -27,7 +29,7 @@ export function OwnerDecisionForm({ booking, acting }: OwnerDecisionFormProps) {
   const savedRef = useRef<HTMLDivElement>(null);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [errorMessage, setErrorMessage] = useState('');
+  const [failure, setFailure] = useState<ApiError | null>(null);
 
   const isWaiting = booking.needsOwnerDecision;
   const isOwner = acting.member.role === 'owner';
@@ -37,6 +39,16 @@ export function OwnerDecisionForm({ booking, acting }: OwnerDecisionFormProps) {
   useEffect(() => {
     if (savedMessage) savedRef.current?.focus();
   }, [savedMessage]);
+
+  const finish = (saved: Booking) => {
+    setSavedMessage(
+      saved.needsOwnerDecision ? 'ส่งให้เจ้าของร้านแล้ว รายการอยู่ในคิว “ต้องจัดการ”' : 'บันทึกผลตัดสินแล้ว',
+    );
+    setFailure(null);
+    setNote('');
+    setHasSubmitted(false);
+  };
+  useLateConfirmation(failure, finish);
 
   const savedNotice = savedMessage && <Alert ref={savedRef} tone="success" title={savedMessage} />;
 
@@ -54,19 +66,16 @@ export function OwnerDecisionForm({ booking, acting }: OwnerDecisionFormProps) {
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setHasSubmitted(true);
-    setErrorMessage('');
+    setFailure(null);
     setSavedMessage('');
     if (noteMissing) return;
 
     const action: BookingAction = isWaiting ? { type: 'owner_decide', note } : { type: 'escalate', note };
     setIsSaving(true);
     try {
-      await applyAction(booking.id, action, booking.revision, acting.actor);
-      setSavedMessage(isWaiting ? 'บันทึกผลตัดสินแล้ว' : 'ส่งให้เจ้าของร้านแล้ว รายการอยู่ในคิว “ต้องจัดการ”');
-      setNote('');
-      setHasSubmitted(false);
+      finish(await applyAction(booking.id, action, booking.revision, acting.actor));
     } catch (error) {
-      setErrorMessage(toApiError(error).message);
+      setFailure(toApiError(error));
     } finally {
       setIsSaving(false);
     }
@@ -92,11 +101,7 @@ export function OwnerDecisionForm({ booking, acting }: OwnerDecisionFormProps) {
           />
         )}
       </Field>
-      {errorMessage && (
-        <Alert tone="error" title="บันทึกไม่สำเร็จ">
-          {errorMessage}
-        </Alert>
-      )}
+      <SaveFailureAlert error={failure} title="บันทึกไม่สำเร็จ" />
       <Button type="submit" size="sm" icon="flag" loading={isSaving}>
         {isWaiting ? 'บันทึกผลตัดสิน' : 'ส่งให้เจ้าของร้าน'}
       </Button>

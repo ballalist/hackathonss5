@@ -4,15 +4,17 @@ import { BookingSummary } from '../../components/BookingSummary';
 import { Button } from '../../components/Button';
 import { Field } from '../../components/Field';
 import { Modal } from '../../components/Modal';
+import { SaveFailureAlert } from '../../components/SaveFailureAlert';
 import { businessRules } from '../../domain/businessRules';
 import { getCustomerCancelAvailability, isDepositRefundable } from '../../domain/bookingStatus';
 import { formatBaht } from '../../domain/pricing';
 import { fromShopDateTime } from '../../domain/time';
 import type { Booking } from '../../domain/types';
-import { toApiError } from '../../services/apiError';
+import { type ApiError, toApiError } from '../../services/apiError';
 import { useBookingData } from '../../state/BookingDataProvider';
 import { useNow } from '../../state/ClockProvider';
 import { useToast } from '../../state/ToastProvider';
+import { useLateConfirmation } from '../../state/useLateConfirmation';
 
 function describeRefund(booking: Booking, refundable: boolean): string {
   if (booking.depositAmount === 0 || !booking.depositReceived) {
@@ -31,21 +33,26 @@ export function CancelBookingDialog({ booking, onClose }: { booking: Booking; on
   const showToast = useToast();
   const [reason, setReason] = useState('');
   const [isSaving, setIsSaving] = useState(false);
-  const [errorMessage, setErrorMessage] = useState('');
+  const [failure, setFailure] = useState<ApiError | null>(null);
 
   const availability = getCustomerCancelAvailability(booking, now);
   const refundable = isDepositRefundable(booking, fromShopDateTime(now), businessRules);
 
+  const finish = () => {
+    showToast('success', `ยกเลิกการจอง ${booking.id} แล้ว`);
+    onClose();
+  };
+  useLateConfirmation(failure, finish);
+
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setIsSaving(true);
-    setErrorMessage('');
+    setFailure(null);
     try {
       await applyAction(booking.id, { type: 'cancel', reason }, booking.revision, { kind: 'customer' });
-      showToast('success', `ยกเลิกการจอง ${booking.id} แล้ว`);
-      onClose();
+      finish();
     } catch (error) {
-      setErrorMessage(toApiError(error).message);
+      setFailure(toApiError(error));
       setIsSaving(false);
     }
   }
@@ -78,11 +85,7 @@ export function CancelBookingDialog({ booking, onClose }: { booking: Booking; on
           )}
         </Field>
 
-        {errorMessage && (
-          <Alert tone="error" title="ยกเลิกไม่สำเร็จ">
-            {errorMessage}
-          </Alert>
-        )}
+        <SaveFailureAlert error={failure} title="ยกเลิกไม่สำเร็จ" />
 
         <div className="dialog-actions">
           <Button disabled={isSaving} onClick={onClose}>

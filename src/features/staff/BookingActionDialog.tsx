@@ -4,6 +4,7 @@ import { BookingSummary } from '../../components/BookingSummary';
 import { Button } from '../../components/Button';
 import { Field } from '../../components/Field';
 import { Modal } from '../../components/Modal';
+import { SaveFailureAlert } from '../../components/SaveFailureAlert';
 import { businessRules } from '../../domain/businessRules';
 import {
   type BookingAction,
@@ -15,10 +16,11 @@ import {
 import { formatBaht } from '../../domain/pricing';
 import { formatTime, fromShopDateTime, isBefore } from '../../domain/time';
 import type { Actor, Booking } from '../../domain/types';
-import { toApiError } from '../../services/apiError';
+import { type ApiError, toApiError } from '../../services/apiError';
 import { useBookingData } from '../../state/BookingDataProvider';
 import { useNow } from '../../state/ClockProvider';
 import { useToast } from '../../state/ToastProvider';
+import { useLateConfirmation } from '../../state/useLateConfirmation';
 
 interface DialogCopy {
   title: string;
@@ -87,7 +89,7 @@ export function BookingActionDialog({ booking, action, actor, onClose }: Booking
   const [releaseRoom, setReleaseRoom] = useState(false);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [errorMessage, setErrorMessage] = useState('');
+  const [failure, setFailure] = useState<ApiError | null>(null);
 
   // booking เป็นข้อมูลสด ถ้าอีกกะเพิ่งเปลี่ยนสถานะไป ปุ่มบันทึกจะถูกปิดพร้อมเหตุผล
   const availability = getStaffActionAvailability(booking, action, now, businessRules);
@@ -112,10 +114,16 @@ export function BookingActionDialog({ booking, action, actor, onClose }: Booking
     }
   }
 
+  const finish = () => {
+    showToast('success', `${booking.id}: ${copy.done}`);
+    onClose();
+  };
+  useLateConfirmation(failure, finish);
+
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setHasSubmitted(true);
-    setErrorMessage('');
+    setFailure(null);
     if (reasonMissing) {
       document.getElementById('action-text')?.focus();
       return;
@@ -124,10 +132,9 @@ export function BookingActionDialog({ booking, action, actor, onClose }: Booking
     setIsSaving(true);
     try {
       await applyAction(booking.id, buildAction(), booking.revision, actor);
-      showToast('success', `${booking.id}: ${copy.done}`);
-      onClose();
+      finish();
     } catch (error) {
-      setErrorMessage(toApiError(error).message);
+      setFailure(toApiError(error));
       setIsSaving(false);
     }
   }
@@ -237,11 +244,7 @@ export function BookingActionDialog({ booking, action, actor, onClose }: Booking
           )}
         </Field>
 
-        {errorMessage && (
-          <Alert tone="error" title="บันทึกไม่สำเร็จ">
-            {errorMessage}
-          </Alert>
-        )}
+        <SaveFailureAlert error={failure} title="บันทึกไม่สำเร็จ" />
 
         <div className="dialog-actions">
           <Button disabled={isSaving} onClick={onClose}>

@@ -86,7 +86,9 @@ export interface Shop {
   signIn: (staffId: string) => Promise<void>;
 }
 
-type ShopOptions = Partial<Pick<FirestoreGatewayOptions, 'space' | 'clock' | 'random' | 'loadTimeoutMs' | 'db'>>;
+type ShopOptions = Partial<
+  Pick<FirestoreGatewayOptions, 'space' | 'clock' | 'random' | 'loadTimeoutMs' | 'saveTimeoutMs' | 'db'>
+>;
 
 /** เบราว์เซอร์หนึ่งเครื่องที่เปิดเว็บอยู่ ต่อกันเหมือนใน state/dataSource.ts */
 export function openShop(uid: string, options: ShopOptions = {}): Shop {

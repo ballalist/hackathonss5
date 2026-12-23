@@ -3,6 +3,7 @@ import {
   type Firestore,
   type Query,
   type QuerySnapshot,
+  type Transaction,
   type Unsubscribe,
   getDoc,
   onSnapshot,
@@ -13,7 +14,12 @@ import {
 } from 'firebase/firestore';
 import type { BusinessRules } from '../../domain/businessRules';
 import { createBookingRecord, generateBookingCode } from '../../domain/bookingFactory';
-import { type BookingAction, BookingRuleError, applyBookingAction } from '../../domain/bookingStatus';
+import {
+  type BookingAction,
+  BookingRuleError,
+  applyBookingAction,
+  includesLatestChange,
+} from '../../domain/bookingStatus';
 import {
   type BookingRequestInput,
   normalizePhone,
@@ -27,7 +33,7 @@ import type { CreateBookingOptions } from '../bookingApi';
 import { type BookingGateway, LOADING_VIEW, ViewStore } from '../bookingGateway';
 import { authorizeAction, authorizeCreate } from '../bookingPolicy';
 import { fromBookingDoc, isSandboxSpace, lookupIdFor, toBookingDoc, toBookingUpdate } from './bookingDoc';
-import { NETWORK_MESSAGE, firebaseErrorCode, isPermissionDenied, toNetworkError } from './errors';
+import { NETWORK_MESSAGE, UNCONFIRMED_MESSAGE, firebaseErrorCode, isPermissionDenied, toNetworkError } from './errors';
 import { type SpaceRefs, expiryFields, spaceRefs } from './refs';
 import {
   type CellGrid,
@@ -40,6 +46,7 @@ import {
   roomDayId,
 } from './roomDay';
 import { insertCompetitor, seedSandbox } from './sandboxData';
+import { AlreadySaved, type Saving, findSavedBooking } from './saving';
 
 export interface FirestoreGatewayOptions {
   db: Firestore;
@@ -69,6 +76,8 @@ export interface FirestoreGatewayOptions {
   random?: () => number;
   /** รอข้อมูลชุดแรกจากฐานข้อมูลนานสุดเท่านี้ก่อนแจ้งว่าเชื่อมต่อไม่สำเร็จ */
   loadTimeoutMs?: number;
+  /** รอผลการบันทึกนานสุดเท่านี้ก่อนแจ้งว่าการเชื่อมต่อขาด */
+  saveTimeoutMs?: number;
 }
 
 const CONFLICT_FALLBACK = 'ห้องนี้เพิ่งมีการจองช่วงเวลานี้ เลือกเวลาอื่นหรือห้องอื่น';
@@ -84,6 +93,8 @@ const AVAILABILITY_LOOKBACK_DAYS = 1;
 const WRITE_ATTEMPTS = 5;
 /** ก่อนลองใหม่รอแบบสุ่มไม่เกินเท่านี้คูณจำนวนครั้งที่ลองไปแล้ว คำขอที่ชนกันจึงไม่กลับมาชนกันอีกพร้อมกัน */
 const RETRY_SPREAD_MS = 150;
+/** บันทึกนานเกินเท่านี้ถือว่าการเชื่อมต่อขาด (SDK ลองใหม่เองจนครบอาจใช้เวลาเกินหนึ่งนาที) */
+const SAVE_TIMEOUT_MS = 20_000;
 
 /**
  * นำการเปลี่ยนแปลงตั้งแต่ครั้งก่อนมาใส่ในชุดข้อมูล (ไม่ล้างทั้งชุด)
@@ -138,7 +149,11 @@ export class FirestoreBookingGateway implements BookingGateway {
   private readonly pendingGrants = new Set<string>();
   private loaded = { days: false, own: false, grants: false, staff: false };
   private failure = '';
+  /** ขาดการเชื่อมต่อหลังโหลดข้อมูลแล้ว */
+  private isStale = false;
   private bidByCode = new Map<string, string>();
+  /** รายการที่ส่งแล้วแต่การเชื่อมต่อขาดก่อนรู้ผล กดส่งคำขอเดิมซ้ำจะทำต่อจากรายการนี้ */
+  private readonly unanswered = new Map<string, Saving>();
   /** วันแรกของตารางห้องว่างที่กำลังอ่าน ค่าว่าง = ยังไม่ได้เริ่มอ่าน */
   private windowStart: IsoDate = '';
 
@@ -180,10 +195,19 @@ export class FirestoreBookingGateway implements BookingGateway {
     createOptions: CreateBookingOptions = {},
   ): Promise<Booking> {
     await this.failIfDemoAsked();
-    const { db, rooms, rules, clock, random, uid } = this.options;
+    const { rooms, rules, clock, random, uid } = this.options;
     const nowMs = clock();
     const confirmImmediately = createOptions.confirmImmediately ?? false;
     authorizeCreate(input, actor, confirmImmediately, this.options);
+
+    const { space, refs } = this;
+    const saving = this.resumeSaving([space, actor, input, createOptions], () => refs.newBooking().id);
+    const { bid } = saving;
+    const arrived = this.own.get(bid) ?? this.staffAll.get(bid);
+    if (arrived) {
+      this.unanswered.delete(saving.request);
+      return arrived;
+    }
 
     // ตรวจด้วยกติกาชุดเดียวกับหน้าจอ กับข้อมูลล่าสุดที่มี เพื่อให้ได้ข้อความที่บอกวิธีแก้
     const rejectIfInvalid = () => {
@@ -208,12 +232,10 @@ export class FirestoreBookingGateway implements BookingGateway {
     // จำลองการจองตัดหน้าหลังคำขอผ่านการตรวจของหน้าจอแล้ว: transaction ข้างล่างต้องเป็นฝ่ายพบว่าห้องไม่ว่าง
     if (this.options.demo?.consume('raceOnNextCreate')) await this.simulateCompetitor(input, room, selection, nowMs);
 
-    const { space, refs } = this;
-    const bookingRef = refs.newBooking();
-    const bid = bookingRef.id;
+    const bookingRef = refs.booking(bid);
     const expiry = this.expiry();
 
-    const save = () => {
+    const prepare = () => {
       // สุ่มรหัสใหม่ทุกครั้งที่ลอง: หน้าเว็บอ่านไม่ได้ว่ารหัสไหนมีผู้ใช้แล้ว (กันการไล่เดา) รู้เมื่อฐานข้อมูลไม่รับ
       const booking = createBookingRecord({
         id: generateBookingCode(new Set(), random),
@@ -236,12 +258,14 @@ export class FirestoreBookingGateway implements BookingGateway {
       const dayRef = refs.roomDay(booking.roomId, booking.date);
       const cells = cellsFor(booking, this.grid);
 
-      return runTransaction(db, async (transaction) => {
+      return async (transaction: Transaction) => {
         const current = parseRoomDay((await transaction.get(dayRef)).data()) ?? {
           roomId: booking.roomId,
           date: booking.date,
           taken: [],
         };
+        const saved = await findSavedBooking(transaction, bookingRef, saving);
+        if (saved) throw new AlreadySaved({ booking: saved, day: current });
         if (isAnyTaken(current, cells)) {
           if (space === this.space) this.days.set(dayRef.id, current);
           throw new ApiError('conflict', CONFLICT_FALLBACK);
@@ -251,12 +275,13 @@ export class FirestoreBookingGateway implements BookingGateway {
         transaction.set(dayRef, { ...day, lastOp: 'claim', lastBid: bid, sAt: serverTimestamp(), ...expiry });
         transaction.set(refs.code(booking.id), { bid, ...expiry });
         transaction.set(refs.lookup(data.lookupId), { bid, ...expiry });
+        saving.sent.push(booking);
         return { booking, day };
-      });
+      };
     };
 
     try {
-      const { booking, day } = await this.commit(actor, save);
+      const { booking, day } = await this.commit(actor, saving, prepare);
       if (space === this.space) {
         this.days.set(roomDayId(day.roomId, day.date), day);
         if (actor.kind === 'customer') this.own.set(bid, booking);
@@ -281,42 +306,46 @@ export class FirestoreBookingGateway implements BookingGateway {
     actor: Actor,
   ): Promise<Booking> {
     await this.failIfDemoAsked();
-    const { db, rules, clock } = this.options;
+    const { rules, clock } = this.options;
     const { space, refs } = this;
     const bid = this.bidByCode.get(bookingId);
     if (!bid) throw new ApiError('not_found', NOT_FOUND_MESSAGE);
+    const saving = this.resumeSaving([bid, actor, action, expectedRevision], () => bid);
     const bookingRef = refs.booking(bid);
     const expiry = this.expiry();
 
-    const save = () =>
-      runTransaction(db, async (transaction) => {
-        const current = fromBookingDoc((await transaction.get(bookingRef)).data());
-        if (!current) throw new ApiError('not_found', NOT_FOUND_MESSAGE);
-        if (current.revision !== expectedRevision) {
-          if (space === this.space) this.remember(bid, current);
-          throw new ApiError(
-            'stale',
-            'รายการนี้เพิ่งถูกแก้ไขจากอีกหน้าจอ ระบบโหลดข้อมูลล่าสุดให้แล้ว ตรวจสอบก่อนทำรายการอีกครั้ง',
-          );
+    const prepare = () => async (transaction: Transaction) => {
+      const current = fromBookingDoc((await transaction.get(bookingRef)).data());
+      if (!current) throw new ApiError('not_found', NOT_FOUND_MESSAGE);
+      if (current.revision !== expectedRevision) {
+        if (saving.sent.some((sent) => includesLatestChange(current, sent))) {
+          throw new AlreadySaved({ updated: current, day: null });
         }
-        authorizeAction(action, actor, this.options);
-        const updated = this.applyRules(current, action, actor, clock(), rules);
+        if (space === this.space) this.remember(bid, current);
+        throw new ApiError(
+          'stale',
+          'รายการนี้เพิ่งถูกแก้ไขจากอีกหน้าจอ ระบบโหลดข้อมูลล่าสุดให้แล้ว ตรวจสอบก่อนทำรายการอีกครั้ง',
+        );
+      }
+      authorizeAction(action, actor, this.options);
+      const updated = this.applyRules(current, action, actor, clock(), rules);
 
-        // คืนห้อง: ลบช่องของรายการนี้ออกจากตารางห้องว่างใน transaction เดียวกับการเปลี่ยนสถานะ
-        const releases = current.blocksAvailability && !updated.blocksAvailability;
-        const dayRef = refs.roomDay(current.roomId, current.date);
-        const currentDay = releases ? parseRoomDay((await transaction.get(dayRef)).data()) : null;
+      // คืนห้อง: ลบช่องของรายการนี้ออกจากตารางห้องว่างใน transaction เดียวกับการเปลี่ยนสถานะ
+      const releases = current.blocksAvailability && !updated.blocksAvailability;
+      const dayRef = refs.roomDay(current.roomId, current.date);
+      const currentDay = releases ? parseRoomDay((await transaction.get(dayRef)).data()) : null;
 
-        transaction.update(bookingRef, { ...toBookingUpdate(updated), sAt: serverTimestamp() });
-        if (!currentDay) return { updated, day: null };
+      transaction.update(bookingRef, { ...toBookingUpdate(updated), sAt: serverTimestamp() });
+      saving.sent.push(updated);
+      if (!currentDay) return { updated, day: null };
 
-        const cells = cellsFor(current, this.grid);
-        const day: RoomDay = { ...currentDay, taken: currentDay.taken.filter((cell) => !cells.includes(cell)) };
-        transaction.set(dayRef, { ...day, lastOp: 'release', lastBid: bid, sAt: serverTimestamp(), ...expiry });
-        return { updated, day };
-      });
+      const cells = cellsFor(current, this.grid);
+      const day: RoomDay = { ...currentDay, taken: currentDay.taken.filter((cell) => !cells.includes(cell)) };
+      transaction.set(dayRef, { ...day, lastOp: 'release', lastBid: bid, sAt: serverTimestamp(), ...expiry });
+      return { updated, day };
+    };
 
-    const { updated, day } = await this.commit(actor, save);
+    const { updated, day } = await this.commit(actor, saving, prepare);
     if (space === this.space) {
       if (day) this.days.set(roomDayId(day.roomId, day.date), day);
       this.remember(bid, updated);
@@ -385,7 +414,49 @@ export class FirestoreBookingGateway implements BookingGateway {
     this.pendingGrants.clear();
     this.loaded = { days: false, own: false, grants: false, staff: false };
     this.failure = '';
+    this.isStale = false;
     this.windowStart = '';
+  }
+
+  /** คำขอเดิมที่เคยส่งแต่ไม่รู้ผลทำต่อจากของเดิม คำขออื่นเริ่มใหม่ */
+  private resumeSaving(request: unknown, createBid: () => string): Saving {
+    const key = JSON.stringify(request);
+    return this.unanswered.get(key) ?? { request: key, bid: createBid(), sent: [] };
+  }
+
+  /**
+   * บันทึกให้รู้ผลภายในเวลาที่กำหนด
+   * การเชื่อมต่อขาดหลังส่งไปแล้ว ผลเป็นได้ทั้งบันทึกแล้วและยังไม่ได้บันทึก จึงแจ้งตามนั้นและจำรายการไว้ให้กดส่งซ้ำได้
+   */
+  private async commit<T>(
+    actor: Actor,
+    saving: Saving,
+    prepare: () => (transaction: Transaction) => Promise<T>,
+  ): Promise<T> {
+    let hasGivenUp = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => {
+        hasGivenUp = true;
+        reject(new ApiError('network', NETWORK_MESSAGE));
+      }, this.options.saveTimeoutMs ?? SAVE_TIMEOUT_MS);
+    });
+
+    try {
+      const outcome = await Promise.race([this.saveUntilAccepted(actor, prepare, () => hasGivenUp), timeout]);
+      this.unanswered.delete(saving.request);
+      return outcome;
+    } catch (error) {
+      const lastSent = saving.sent.at(-1);
+      if (lastSent && error instanceof ApiError && error.kind === 'network') {
+        this.unanswered.set(saving.request, saving);
+        throw new ApiError('unconfirmed', UNCONFIRMED_MESSAGE, [], lastSent);
+      }
+      this.unanswered.delete(saving.request);
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /**
@@ -393,11 +464,22 @@ export class FirestoreBookingGateway implements BookingGateway {
    * นอกจากข้อมูลผิดกติกา ยังเกิดได้เมื่อมีผู้อื่นบันทึกห้องและวันเดียวกันแทรกเข้ามาพอดี หรือรหัสการจองที่สุ่มได้มีผู้ใช้แล้ว
    * รอบถัดไปอ่านข้อมูลล่าสุดและสุ่มรหัสใหม่ จึงสำเร็จหรือได้เหตุผลที่บอกผู้ใช้ได้ เช่น ห้องเพิ่งถูกจอง
    */
-  private async commit<T>(actor: Actor, save: () => Promise<T>): Promise<T> {
+  private async saveUntilAccepted<T>(
+    actor: Actor,
+    prepare: () => (transaction: Transaction) => Promise<T>,
+    hasGivenUp: () => boolean,
+  ): Promise<T> {
     for (let attempt = 1; ; attempt += 1) {
+      const write = prepare();
       try {
-        return await save();
+        return await runTransaction(this.options.db, async (transaction) => {
+          const outcome = await write(transaction);
+          // แจ้งผู้ใช้ไปแล้วว่าไม่สำเร็จหรือยังไม่รู้ผล รอบที่ยังทำงานอยู่หรือ SDK เริ่มเองหลังจากนั้นต้องไม่บันทึก
+          if (hasGivenUp()) throw new ApiError('network', NETWORK_MESSAGE);
+          return outcome;
+        });
       } catch (error) {
+        if (error instanceof AlreadySaved) return error.outcome as T;
         if (!isPermissionDenied(error)) throw toNetworkError(error);
         await this.requireOpenStaffSession(actor);
         if (attempt === WRITE_ATTEMPTS) throw new ApiError('not_allowed', DENIED_MESSAGE);
@@ -513,6 +595,8 @@ export class FirestoreBookingGateway implements BookingGateway {
       listen(query(refs.roomDays, where('date', '>=', this.windowStart)), (snapshot) => {
         applyChanges(snapshot, this.days, parseRoomDay);
         this.loaded.days ||= isFromServer(snapshot);
+        // เคยได้ข้อมูลครบแล้วกลับมาเป็นข้อมูลจากหน่วยความจำ = ขาดการเชื่อมต่อ
+        this.isStale = this.loaded.days && !isFromServer(snapshot);
       }),
       listen(query(refs.bookings, where('ownerUid', '==', uid)), (snapshot) => {
         applyChanges(snapshot, this.own, fromBookingDoc, isOlderRevision);
@@ -668,6 +752,7 @@ export class FirestoreBookingGateway implements BookingGateway {
     this.store.set({
       loadState: 'ready',
       loadError: '',
+      isStale: this.isStale,
       bookings: [...bookings, ...busy],
       mine: [...known].filter(([bid]) => this.own.has(bid) || this.granted.has(bid)).map(([, booking]) => booking.id),
     });

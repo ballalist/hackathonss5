@@ -15,7 +15,7 @@ import {
   validateTermsAccepted,
 } from '../../domain/bookingValidation';
 import { quotePrice } from '../../domain/pricing';
-import type { CustomerContact } from '../../domain/types';
+import type { Booking, CustomerContact } from '../../domain/types';
 import { type ApiError, toApiError } from '../../services/apiError';
 import { useBookingData } from '../../state/BookingDataProvider';
 import { useDataSource } from '../../state/dataSource';
@@ -23,6 +23,7 @@ import { useBookingDraft } from '../../state/BookingDraftProvider';
 import { useNow } from '../../state/ClockProvider';
 import { rememberBooking } from '../../state/rememberedBookings';
 import { useToast } from '../../state/ToastProvider';
+import { useLateConfirmation } from '../../state/useLateConfirmation';
 import { listBookingConditions } from './customerCopy';
 import { SelectionSummary } from './SelectionSummary';
 
@@ -36,6 +37,7 @@ const FORM_FIELD_IDS: Partial<Record<FieldKey, string>> = {
 const FAILURE_TITLES: Record<ApiError['kind'], string> = {
   conflict: 'ห้องนี้เพิ่งถูกจองไปแล้ว',
   network: 'ส่งคำขอไม่สำเร็จ ข้อมูลที่กรอกยังอยู่ครบ',
+  unconfirmed: 'ยังไม่รู้ว่าคำขอถึงร้านหรือไม่',
   validation: 'ส่งคำขอไม่สำเร็จ',
   stale: 'ส่งคำขอไม่สำเร็จ',
   not_found: 'ส่งคำขอไม่สำเร็จ',
@@ -87,6 +89,12 @@ export function DetailsStep({ headingRef }: { headingRef: RefObject<HTMLHeadingE
   const slotIssues = issues.filter((item) => !(item.field in FORM_FIELD_IDS));
 
   const backToSearch = () => updateDraft({ step: 'search', roomId: null });
+  const showResult = (booking: Booking) => {
+    rememberBooking(booking.id);
+    showToast('success', `ส่งคำขอจอง ${booking.id} แล้ว`);
+    updateDraft({ step: 'result', resultBookingId: booking.id, note: '', acceptTerms: false });
+  };
+  useLateConfirmation(failure, showResult);
 
   if (!room || !selection) {
     return (
@@ -120,10 +128,7 @@ export function DetailsStep({ headingRef }: { headingRef: RefObject<HTMLHeadingE
 
     setIsSaving(true);
     try {
-      const booking = await createBooking(input, { kind: 'customer' });
-      rememberBooking(booking.id);
-      showToast('success', `ส่งคำขอจอง ${booking.id} แล้ว`);
-      updateDraft({ step: 'result', resultBookingId: booking.id, note: '', acceptTerms: false });
+      showResult(await createBooking(input, { kind: 'customer' }));
     } catch (error) {
       setFailure(toApiError(error));
       setIsSaving(false);

@@ -25,8 +25,8 @@ export class TestRun {
     this.axeAudits = [];
     this.screenshots = [];
     this.consoleErrors = [];
-    /** true = กำลังทดสอบคำขอที่ฐานข้อมูลต้องปฏิเสธ (ดู watchConsole) */
-    this.expectsDenial = false;
+    /** รูปแบบของ error ที่เบราว์เซอร์ต้องขึ้นเองในข้อที่ตั้งใจให้คำขอล้มเหลว null = ต้องไม่มี error (ดู watchConsole) */
+    this.expectedError = null;
     /** ที่อยู่ของแผนที่ Google ที่หน้าเว็บขอโหลด (ชุดทดสอบตอบด้วยหน้าแทน ดู ui-smoke.mjs) */
     this.mapRequests = [];
     /** รหัสการจองที่ลูกค้าได้ในรอบนี้ ใช้ต่อในฝั่งพนักงาน */
@@ -35,26 +35,35 @@ export class TestRun {
 
   /**
    * เก็บ error ของหน้าไว้รายงาน
-   * คำขอที่ฐานข้อมูลปฏิเสธ (HTTP 403) เบราว์เซอร์ขึ้นเป็น error เองทุกครั้ง แม้หน้าเว็บจัดการแล้ว
-   * จึงไม่นับเฉพาะระหว่างข้อที่ตั้งใจให้ถูกปฏิเสธ เช่น ใส่รหัสผ่านผิด
+   * คำขอที่ล้มเหลว (ฐานข้อมูลปฏิเสธ หรือต่อเน็ตไม่ได้) เบราว์เซอร์ขึ้นเป็น error เองทุกครั้ง แม้หน้าเว็บจัดการแล้ว
+   * จึงไม่นับเฉพาะระหว่างข้อที่ตั้งใจให้ล้มเหลว เช่น ใส่รหัสผ่านผิด หรือตัดเน็ต
    */
   watchConsole(page) {
     page.on('pageerror', (error) => this.consoleErrors.push(error.message));
     page.on('console', (message) => {
       if (message.type() !== 'error') return;
-      if (this.expectsDenial && /status of 403/.test(message.text())) return;
+      if (this.expectedError?.test(message.text())) return;
       const { url } = message.location();
       this.consoleErrors.push(url ? `${message.text()} (${url.split('?')[0]})` : message.text());
     });
   }
 
   /** ทำ body โดยรู้ว่าฐานข้อมูลจะปฏิเสธคำขอในช่วงนั้น */
-  async whileDenied(body) {
-    this.expectsDenial = true;
+  whileDenied(body) {
+    return this.whileExpecting(/status of 403/, body);
+  }
+
+  /** ทำ body โดยรู้ว่าคำขอในช่วงนั้นจะส่งไม่ถึงหรือไม่ได้คำตอบ */
+  whileDisconnected(body) {
+    return this.whileExpecting(/net::ERR_/, body);
+  }
+
+  async whileExpecting(errorPattern, body) {
+    this.expectedError = errorPattern;
     try {
       await body();
     } finally {
-      this.expectsDenial = false;
+      this.expectedError = null;
     }
   }
 

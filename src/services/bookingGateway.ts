@@ -11,6 +11,8 @@ export type LoadState = 'loading' | 'ready' | 'error';
 export interface BookingView {
   loadState: LoadState;
   loadError: string;
+  /** ขาดการเชื่อมต่อกับฐานข้อมูลหลังโหลดแล้ว: ข้อมูลที่แสดงอยู่อาจไม่ใช่ล่าสุด และจะอัปเดตเองเมื่อเชื่อมต่อได้ */
+  isStale: boolean;
   /**
    * รายการที่หน้าจอนี้ใช้คำนวณห้องว่างและแสดงผล
    * โหมดฐานข้อมูล: ลูกค้าได้รายการของตัวเองกับช่วงเวลาที่ไม่ว่าง (ไม่มีข้อมูลของผู้จองคนอื่น) พนักงานได้ทุกรายการ
@@ -40,7 +42,13 @@ export interface BookingGateway {
   resetDemoData(): Promise<void>;
 }
 
-export const LOADING_VIEW: BookingView = { loadState: 'loading', loadError: '', bookings: [], mine: null };
+export const LOADING_VIEW: BookingView = {
+  loadState: 'loading',
+  loadError: '',
+  isStale: false,
+  bookings: [],
+  mine: null,
+};
 
 /** ตัวช่วยของ gateway: เก็บ view ปัจจุบันและแจ้งผู้ฟังเมื่อเปลี่ยน */
 export class ViewStore {

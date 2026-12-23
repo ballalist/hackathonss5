@@ -28,7 +28,7 @@ import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
 import { preview } from 'vite';
 import { readSiteDatabase } from './firebase-site.mjs';
-import { findBrowser } from './ui-test/browser.mjs';
+import { WAIT, findBrowser } from './ui-test/browser.mjs';
 import { buildReport } from './ui-test/report.mjs';
 import { runScenario } from './ui-test/scenario.mjs';
 import { runSharedDataScenario } from './ui-test/shared-data.mjs';
@@ -39,6 +39,11 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FAILURE_DIR = path.join(ROOT, 'test-output');
 const PREVIEW_PORT = 4317;
 const VERSION_TIMEOUT_MS = 15_000;
+/**
+ * เว็บที่ใช้ฐานข้อมูลต้องรอเครือข่ายหรือตัวจำลองที่เพิ่งเปิด และเครื่องของ CI ช้ากว่าเครื่องนักพัฒนา
+ * ตั้งให้นานกว่าที่หน้าเว็บยอมรอเอง (โหลด 15 วินาที บันทึก 20 วินาที) ถ้าช้าเกินนั้น ภาพของข้อที่ไม่ผ่านจะมีข้อความของหน้าเว็บบอกสาเหตุ
+ */
+const DATABASE_WAIT_MS = 25_000;
 
 /**
  * back/forward cache ของเบราว์เซอร์เก็บหน้าที่เพิ่งออกไว้ทั้งหน้า รวมถึงสายที่หน้านั้นเปิดฟังฐานข้อมูลอยู่
@@ -225,7 +230,10 @@ async function main() {
       args: ['--no-first-run', '--force-color-profile=srgb', NO_KEPT_PAGES, ...(process.env.CI ? ['--no-sandbox'] : [])],
     });
     browserVersion = await browser.version();
-    if (database) sharedRun = await runSharedData(browser, baseUrl, database, screenshotDir);
+    if (database) {
+      WAIT.timeout = DATABASE_WAIT_MS;
+      sharedRun = await runSharedData(browser, baseUrl, database, screenshotDir);
+    }
     for (const viewport of VIEWPORTS) runs.push(await runViewport(browser, baseUrl, viewport, screenshotDir));
   } finally {
     // ปิด server ทดสอบเสมอ แม้เปิดเบราว์เซอร์ไม่ได้ ไม่เช่นนั้นคำสั่งจะค้างแทนที่จะจบด้วย error

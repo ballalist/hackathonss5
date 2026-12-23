@@ -8,7 +8,18 @@
  *
  * ไม่มีการโหลดหน้าใหม่ระหว่างรอผล (ยกเว้นข้อที่ตรวจเรื่องนั้นโดยตรง) สิ่งที่เปลี่ยนบนจอจึงมาจากฐานข้อมูลเท่านั้น
  */
-import { assert, click, clickButton, replaceText, setDate, waitForSelector, waitForText, waitUntil } from './browser.mjs';
+import {
+  assert,
+  click,
+  clickButton,
+  loseNextSaveReply,
+  replaceText,
+  setDate,
+  waitForNoText,
+  waitForSelector,
+  waitForText,
+  waitUntil,
+} from './browser.mjs';
 import {
   ACCOUNTS,
   DIALOG_SUBMIT,
@@ -26,6 +37,7 @@ import {
 const ROOM = { id: 'tab', name: 'Tab' };
 const START_MINUTE = 10 * 60;
 const BOOKER = { name: 'คุณข้ามเครื่อง ทดสอบ', phone: '0844445555' };
+const UNLUCKY_BOOKER = { name: 'คุณเน็ตหลุด ทดสอบ', phone: '0855556666' };
 const WRONG_PHONE = '0899999999';
 
 /** รายการจองทั้งชุดของโหมดเก็บในเบราว์เซอร์ (src/services/bookingRepository.ts) ต้องไม่มีเมื่อใช้ฐานข้อมูล */
@@ -39,6 +51,16 @@ function pickOpenDate(page) {
     const open = chips.slice(1).filter((chip) => !chip.disabled);
     return open[1].value;
   });
+}
+
+/** กรอกข้อมูลผู้จองของห้องที่เลือกแล้วส่งคำขอ คืนรหัสการจองที่หน้าผลลัพธ์แสดง */
+async function submitRequest(page, customer) {
+  await clickButton(page, `เลือกห้อง ${ROOM.name}`);
+  await replaceText(page, '#booking-name', customer.name);
+  await replaceText(page, '#booking-phone', customer.phone);
+  await click(page, '#booking-terms');
+  await click(page, SUBMIT_REQUEST);
+  return (await waitForSelector(page, '.status-card__code')).evaluate((code) => code.innerText.trim());
 }
 
 function waitForAvailability(page, expected) {
@@ -83,12 +105,7 @@ export async function runSharedDataScenario(run, { devices, siteUrl, sandbox }) 
   });
 
   await run.check('จองจากเครื่องหนึ่ง: อีกเครื่องเห็นห้องไม่ว่างเองทันที โดยไม่เห็นชื่อ เบอร์โทร หรือรหัสของผู้จอง', async () => {
-    await clickButton(booker, `เลือกห้อง ${ROOM.name}`);
-    await replaceText(booker, '#booking-name', BOOKER.name);
-    await replaceText(booker, '#booking-phone', BOOKER.phone);
-    await click(booker, '#booking-terms');
-    await click(booker, SUBMIT_REQUEST);
-    run.bookingCode = await (await waitForSelector(booker, '.status-card__code')).evaluate((code) => code.innerText.trim());
+    run.bookingCode = await submitRequest(booker, BOOKER);
 
     await waitForAvailability(other, 'ไม่ว่าง');
     const visible = await other.evaluate(() => document.documentElement.textContent);
@@ -149,6 +166,46 @@ export async function runSharedDataScenario(run, { devices, siteUrl, sandbox }) 
     await waitForAvailability(other, 'ว่าง');
     assert((await availabilityOf(other, ROOM.id)) === 'ว่าง', 'ห้องที่ยกเลิกแล้วยังไม่ว่าง');
   });
+
+  let unluckyCode = '';
+  await run.check('เน็ตขาดหลังบันทึกแต่ก่อนได้คำตอบ: ผู้จองได้รหัสตามปกติ ไม่ถูกบอกว่ามีคนจองตัดหน้า และร้านเห็นรายการเดียว', () =>
+    run.whileDisconnected(async () => {
+      await goTo(booker, 'book');
+      await searchRooms(booker, { ...search, date });
+      await waitForAvailability(booker, 'ว่าง');
+      const expectLostReply = await loseNextSaveReply(booker);
+      unluckyCode = await submitRequest(booker, UNLUCKY_BOOKER);
+      await expectLostReply();
+      await waitForBookingRow(staff, unluckyCode, UNLUCKY_BOOKER.name);
+      const rows = await staff.$$eval(
+        '.booking-table__row',
+        (all, name) => all.filter((row) => row.innerText.includes(name)).length,
+        UNLUCKY_BOOKER.name,
+      );
+      assert(rows === 1, `ร้านเห็นคำขอเดียวกัน ${rows} รายการ`);
+    }),
+  );
+
+  await run.check('เครื่องที่เน็ตหลุดบอกว่าข้อมูลอาจไม่ล่าสุด แล้วได้การเปลี่ยนแปลงระหว่างนั้นเองเมื่อเน็ตกลับมา', () =>
+    run.whileDisconnected(async () => {
+      const notice = 'ขาดการเชื่อมต่อกับระบบจอง';
+      await waitForAvailability(other, 'ไม่ว่าง');
+      await other.setOfflineMode(true);
+      try {
+        await waitForText(other, notice, '.app');
+        await clickButton(booker, 'ยกเลิกการจองนี้', statusCard(unluckyCode));
+        await click(booker, DIALOG_SUBMIT);
+        await waitForBookingRow(staff, unluckyCode, 'ยกเลิกแล้ว');
+        assert((await availabilityOf(other, ROOM.id)) === 'ไม่ว่าง', 'เครื่องที่ออฟไลน์ไม่ควรรู้การเปลี่ยนแปลง');
+        await other.evaluate(() => window.scrollTo(0, 0));
+        await run.capture('shared-offline', { page: other });
+      } finally {
+        await other.setOfflineMode(false);
+      }
+      await waitForAvailability(other, 'ว่าง');
+      await waitForNoText(other, notice, '.app');
+    }),
+  );
 
   await run.check('ออกจากระบบแล้วเครื่องของพนักงานไม่เหลือข้อมูลของลูกค้าบนจอ', async () => {
     await clickButton(staff, 'ออกจากระบบ', '.staff-head');

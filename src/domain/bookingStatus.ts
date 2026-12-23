@@ -196,6 +196,19 @@ function requireText(value: string, message: string): string {
 }
 
 /**
+ * ฉบับที่เก็บไว้มีการเปลี่ยนแปลงล่าสุดของฉบับที่ส่งไปแล้วหรือยัง
+ * ประวัติของรายการเพิ่มได้อย่างเดียว เหตุการณ์ที่บันทึกแล้วจึงยังอยู่แม้มีคนแก้รายการต่อหลังจากนั้น
+ */
+export function includesLatestChange(stored: Booking, sent: Booking): boolean {
+  const change = sent.history.at(-1);
+  return (
+    change !== undefined &&
+    stored.id === sent.id &&
+    stored.history.some((event) => event.type === change.type && event.at === change.at)
+  );
+}
+
+/**
  * คืนรายการจองฉบับใหม่หลังทำ action (ไม่แก้ของเดิม)
  * เพิ่ม revision และบันทึกผู้ทำกับเวลาไว้ในประวัติทุกครั้ง
  */

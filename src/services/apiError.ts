@@ -1,4 +1,5 @@
 import type { RuleIssue } from '../domain/bookingValidation';
+import type { Booking } from '../domain/types';
 
 export type ApiErrorKind =
   | 'network'
@@ -7,6 +8,8 @@ export type ApiErrorKind =
   | 'stale'
   | 'not_found'
   | 'not_allowed'
+  /** ส่งไปแล้วแต่การเชื่อมต่อขาดก่อนได้คำตอบ จึงยังไม่รู้ว่าบันทึกหรือไม่ */
+  | 'unconfirmed'
   /** ยังไม่เข้าสู่ระบบ หรือชื่อผู้ใช้กับรหัสผ่านไม่ถูกต้อง */
   | 'unauthenticated';
 
@@ -14,12 +17,15 @@ export type ApiErrorKind =
 export class ApiError extends Error {
   readonly kind: ApiErrorKind;
   readonly issues: RuleIssue[];
+  /** ฉบับที่ส่งไปแล้วแต่ยังไม่รู้ผล (kind เป็น unconfirmed) ถ้าบันทึกไปแล้วจะมาถึงหน้าจอเองเมื่อเชื่อมต่อได้ */
+  readonly unconfirmed: Booking | null;
 
-  constructor(kind: ApiErrorKind, message: string, issues: RuleIssue[] = []) {
+  constructor(kind: ApiErrorKind, message: string, issues: RuleIssue[] = [], unconfirmed: Booking | null = null) {
     super(message);
     this.name = 'ApiError';
     this.kind = kind;
     this.issues = issues;
+    this.unconfirmed = unconfirmed;
   }
 }
 

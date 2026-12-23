@@ -8,6 +8,7 @@ import {
   getCustomerCancelAvailability,
   getDisplayStatus,
   getStaffActionAvailability,
+  includesLatestChange,
   isDepositRefundable,
 } from './bookingStatus';
 import type { Actor } from './types';
@@ -15,6 +16,37 @@ import type { Actor } from './types';
 const SATURDAY = '2026-12-19';
 const staff: Actor = { kind: 'staff', staffId: 'staff-morning' };
 const customer: Actor = { kind: 'customer' };
+
+describe('includesLatestChange', () => {
+  const pending = makeBooking();
+  const confirmAt = (time: string) =>
+    applyBookingAction(
+      pending,
+      { type: 'confirm', depositReceived: true, note: '' },
+      staff,
+      atMs('2026-12-18', time),
+      rules,
+    );
+  const sent = confirmAt('11:00');
+
+  it('บันทึกแล้ว แม้มีคนแก้รายการต่อหลังจากนั้น', () => {
+    const cancelledLater = applyBookingAction(
+      sent,
+      { type: 'cancel', reason: 'ลูกค้าแจ้งทาง LINE' },
+      staff,
+      atMs('2026-12-18', '11:05'),
+      rules,
+    );
+    expect(includesLatestChange(sent, sent)).toBe(true);
+    expect(includesLatestChange(cancelledLater, sent)).toBe(true);
+  });
+
+  it('ยังไม่บันทึก: ฉบับที่เก็บไว้เป็นฉบับเดิม เป็นการกดครั้งอื่น หรือเป็นคนละรายการ', () => {
+    expect(includesLatestChange(pending, sent)).toBe(false);
+    expect(includesLatestChange(confirmAt('11:01'), sent)).toBe(false);
+    expect(includesLatestChange({ ...sent, id: 'SB-ZZZZ' }, sent)).toBe(false);
+  });
+});
 
 describe('applyBookingAction', () => {
   it('ยืนยันคำขอ: เปลี่ยนสถานะ เพิ่ม revision และบันทึกผู้ทำในประวัติ', () => {

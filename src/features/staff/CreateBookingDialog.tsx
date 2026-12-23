@@ -4,6 +4,7 @@ import { Button } from '../../components/Button';
 import { Field, FieldErrors } from '../../components/Field';
 import { Keycap } from '../../components/Keycap';
 import { Modal } from '../../components/Modal';
+import { SaveFailureAlert } from '../../components/SaveFailureAlert';
 import { useFeedbackFocus } from '../../components/useFeedbackFocus';
 import { rooms } from '../../data/rooms';
 import {
@@ -24,11 +25,12 @@ import {
 import { formatBaht } from '../../domain/pricing';
 import { formatDuration, formatTime } from '../../domain/time';
 import type { Actor, Booking, BookingChannel, CustomerContact, IsoDate, TimeSelection } from '../../domain/types';
-import { toApiError } from '../../services/apiError';
+import { type ApiError, toApiError } from '../../services/apiError';
 import { useBookingData } from '../../state/BookingDataProvider';
 import { createInitialDraft } from '../../state/BookingDraftProvider';
 import { useNow } from '../../state/ClockProvider';
 import { useToast } from '../../state/ToastProvider';
+import { useLateConfirmation } from '../../state/useLateConfirmation';
 import { useRoomSearch } from '../../state/useRoomSearch';
 
 const STAFF_CHANNELS: BookingChannel[] = ['line', 'walk_in'];
@@ -69,7 +71,7 @@ export function CreateBookingDialog({ initialDate, actor, onClose, onCreated }: 
   const [depositReceived, setDepositReceived] = useState(false);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [errorMessage, setErrorMessage] = useState('');
+  const [failure, setFailure] = useState<ApiError | null>(null);
   const { feedbackRef, focusFeedback } = useFeedbackFocus();
 
   const search = useRoomSearch(selection, attendeeCount);
@@ -101,10 +103,16 @@ export function CreateBookingDialog({ initialDate, actor, onClose, onCreated }: 
   const patchSelection = (patch: Partial<TimeSelection>) => setSelection((previous) => ({ ...previous, ...patch }));
   const patchCustomer = (patch: Partial<CustomerContact>) => setCustomer((previous) => ({ ...previous, ...patch }));
 
+  const finish = (booking: Booking) => {
+    showToast('success', `บันทึกการจอง ${booking.id} แล้ว`);
+    onCreated(booking);
+  };
+  useLateConfirmation(failure, finish);
+
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setHasSubmitted(true);
-    setErrorMessage('');
+    setFailure(null);
     if (issues.length > 0) {
       focusFeedback();
       return;
@@ -116,10 +124,9 @@ export function CreateBookingDialog({ initialDate, actor, onClose, onCreated }: 
         confirmImmediately: confirmNow,
         depositReceived: confirmNow && depositReceived,
       });
-      showToast('success', `บันทึกการจอง ${booking.id} แล้ว`);
-      onCreated(booking);
+      finish(booking);
     } catch (error) {
-      setErrorMessage(toApiError(error).message);
+      setFailure(toApiError(error));
       setIsSaving(false);
       focusFeedback();
     }
@@ -129,12 +136,8 @@ export function CreateBookingDialog({ initialDate, actor, onClose, onCreated }: 
     <Modal title="บันทึกการจองใหม่" size="lg" busy={isSaving} onClose={onClose}>
       <form className="dialog-form" onSubmit={handleSubmit} noValidate>
         <div ref={feedbackRef} tabIndex={-1} className="feedback-slot">
-          {errorMessage && (
-            <Alert tone="error" title="บันทึกไม่สำเร็จ">
-              {errorMessage}
-            </Alert>
-          )}
-          {hasSubmitted && !errorMessage && issues.length > 0 && (
+          <SaveFailureAlert error={failure} title="บันทึกไม่สำเร็จ" />
+          {hasSubmitted && !failure && issues.length > 0 && (
             <Alert tone="error" title={`แก้ไข ${issues.length} จุดก่อนบันทึก`}>
               <ul className="plain-list">
                 {issues.map((item) => (
