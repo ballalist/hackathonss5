@@ -15,11 +15,21 @@
 | โค้ด | repo นี้ |
 | เว็บที่ขึ้นระบบแล้ว | https://devbond.space (ไฟล์เว็บอยู่บน Firebase Hosting ขึ้นโดย GitHub Actions และมี Cloudflare อยู่ด้านหน้า ดู[คู่มือขึ้นระบบ](docs/deployment.md)) |
 | ฐานข้อมูล | [docs/database.md](docs/database.md) (โครงข้อมูล การกันจองซ้อน ใครอ่านหรือแก้อะไรได้ วิธีตั้งค่า และข้อจำกัด) |
-| ผลตรวจหลังขึ้นระบบ | [docs/postdeploy](docs/postdeploy) (ตรวจด้วยคำขอ HTTP และทดสอบหน้าจอบนเว็บจริง) |
+| ผลตรวจหลังขึ้นระบบ | [docs/postdeploy/README.md](docs/postdeploy/README.md) (รุ่นที่ขึ้นอยู่: คำขอ HTTP 16/16 และเส้นทางของลูกค้าบนเบราว์เซอร์จริง 86/86 เมื่อ 24 ธ.ค. 2569) |
 | ผลทดสอบ desktop และมือถือ | [docs/ui-test-results.md](docs/ui-test-results.md) พร้อมภาพใน [docs/screenshots](docs/screenshots) |
 | ระบบออกแบบ (CSS framework สี ฟอนต์ ชิ้นส่วน) | [docs/design-system.md](docs/design-system.md) |
 | ที่มาและสัญญาอนุญาตของภาพประกอบ | [docs/image-credits.md](docs/image-credits.md) |
 | บันทึกการทำงานกับ AI และรอบแก้ไข | [docs/ai-iteration.md](docs/ai-iteration.md) |
+
+## หลักฐานตามเกณฑ์ของงานขึ้นระบบ
+
+| เกณฑ์ | ดูที่ไหน |
+| --- | --- |
+| นำระบบขึ้นใช้งานได้ | เปิด https://devbond.space ได้จากอินเทอร์เน็ต โดเมนผ่าน Cloudflare รายการจองอยู่ในฐานข้อมูลจริง และมี[ผลตรวจบนเว็บจริง](docs/postdeploy/README.md) |
+| การตั้งค่าเพื่อขึ้นระบบ | [ขั้นตอนตั้งค่าครั้งแรก](docs/deployment.md#ตั้งค่าครั้งแรก) [ตัวแปร environment](docs/deployment.md#ตัวแปร-environment) [คำสั่งดูแลระบบ](docs/deployment.md#คำสั่งดูแลระบบ) และไฟล์ตั้งค่า [firebase.json](firebase.json) กับ [cloudflare/](cloudflare) |
+| ความปลอดภัยพื้นฐาน | [ความปลอดภัยพื้นฐานและข้อจำกัดที่ยังอยู่](docs/deployment.md#ความปลอดภัยพื้นฐาน) [Port และ firewall](docs/deployment.md#port-และ-firewall) และกติกาของฐานข้อมูล [firestore.rules](firestore.rules) |
+| ตรวจหลังขึ้นระบบ | [สารบัญผลตรวจเว็บจริง](docs/postdeploy/README.md) และ[วิธีตรวจซ้ำ](docs/deployment.md#ตรวจหลังขึ้นระบบ) |
+| CI/CD | [workflow](.github/workflows/ci-cd.yml) และ[ประวัติการขึ้นระบบ](docs/deployment.md#ประวัติการขึ้นระบบ) เทียบได้จาก https://devbond.space/version.json ซึ่งบอกเลขรอบของ CI และ commit ใน branch `develop` |
 
 ## วิธีรัน
 
@@ -119,6 +129,8 @@ npx firebase-tools@16.0.1 emulators:start --only hosting --project demo-ss4-bond
 
 หน้า `#staff` แสดงฟอร์มเข้าสู่ระบบจนกว่าจะเข้าสู่ระบบ ส่วนหน้าของลูกค้าและหน้ากติกาเปิดได้เลย
 บัญชีด้านล่างใช้ได้ทั้งบนเว็บจริง (https://devbond.space/#staff) และเมื่อรันในเครื่อง
+
+**สำหรับผู้ตรวจ:** ถ้าต้องการเห็นหน้าพนักงานพร้อมรายการตัวอย่าง 18 รายการ ให้เข้าทาง[ลิงก์โหมดทดลอง](https://devbond.space/?demoNow=2026-12-19T14:50#staff) แล้วเข้าสู่ระบบด้วยบัญชีเดียวกัน ลองยืนยัน เช็กอิน หรือยกเลิกได้ทุกอย่างโดยไม่กระทบการจองของร้าน
 
 | ผู้ใช้ | ชื่อผู้ใช้ | รหัสผ่าน | ทำอะไรได้ |
 | --- | --- | --- | --- |
